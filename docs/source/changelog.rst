@@ -16,6 +16,9 @@ The pipeline was rebuilt so that it runs from raw frames to 1D spectra on real K
   (:ref:`algorithm_trace_detection`)
 * A wavelength solution for every trace, corrected with night-sky lines (:ref:`algorithm_wavelength_fitting`)
 * ``kosmos-reduce identify``: match traces to Legacy Surveys images (:ref:`slit_identification`)
+* A second search for faint sources against the detector's column structure, and a page to decide which candidates are real
+  (:ref:`review`)
+* The slit can be matched to your own images as well (:ref:`image_sources`)
 * Joint extraction of close neighbours, and combination of exposures (:ref:`faint_neighbours`)
 * ``--science`` to reduce selected frames
 

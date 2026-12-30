@@ -1,13 +1,13 @@
 # Known Issues — pyKOSMOS++
 
-**Last updated**: 2026-12-29 · **Constitution**: v1.2.1 · **Branch state**: 002-faint-trace-detection implemented (Phases 0–6 + pipeline wiring)
+**Last updated**: 2026-12-30 · **Constitution**: v1.2.1 · **Branch state**: 002-faint-trace-detection implemented (Phases 0–6 + pipeline wiring)
 
 ## Test status (honest, no skips)
 
 | | Count |
 |---|---|
-| Tests | 200 |
-| Passed | 160 |
+| Tests | 238 |
+| Passed | 198 |
 | Failed | 34 |
 | Errors | 6 |
 | **Skipped** | **0** (constitution VII; enforced by `tests/conftest.py`) |
@@ -46,17 +46,28 @@ Owner: user + next session. Target tasks are in `specs/001-galaxy-spec-pipeline/
 | 002 injection harness and `load_real_frame` | Still use gain 1.4 / read noise 3.7 (`src/conventions.py`); synthetic tests are self-consistent, real-frame injection S/N is not until updated. |
 | `tests/integration/test_pipeline_e2e.py` | Still cannot run (undefined fixture `test_dataset`, old result attributes); needs rewriting for the new products. |
 
+## Feature 003 — open items and caveats
+
+| Item | Status |
+|---|---|
+| Sky-line residuals | Spectra are noisier on sky lines than pyKOSMOS with wide local sky windows (1.2–1.7×; 003 report §4). Local sky at the object should be tried (003/T019). |
+| Errors | 1.3–1.4× too small between sky lines on real frames (same report). |
+| False candidates | 12–13 per frame beyond the extracted objects. By design; decide on the review page. |
+| Joint search tuned and tested on the same two frames | Repeat on another night (003/T018). |
+| Human truth | The review page now makes it easy to mark (003/T017 = 002/T012). **User action.** |
+| Defective columns 515, 560, 626, 698, 722, 736 | Give strong negative peaks beside false candidates. Flat-field correction there not checked (003/T020). |
+
 ## Feature 002 — open items and caveats
 
 | Item | Status |
 |---|---|
 | **Real single-frame sensitivity limited by systematics** | On real `science.0025` the off-source scatter of the continuum collapse is 16–37× the noise model; a per-column slit-illumination term brings it to ~6.7×, and z is renormalised by that scale. Real single-frame detection limits are ~5–7× worse than synthetic until an illumination (twilight/sky) flat is part of 001 calibration. A−B differencing reduces the excess to ~2× (research 002 §11 F12–F13). |
-| **Straight traces are lost in single frames** | Found 2026-12-30. The per-column illumination term (`skysub.illum_columns`) absorbs continuum sources drifting < ~3 px end to end: S/N_opt 15 and 30 not detected at zero drift, z = 15 at 3 px. All continuum sources in the single-frame injection tests drift, so no test covers this. Real traces so far drift 10–19 px. Workaround: `illum_columns: false`. Needs a fix and a zero-drift test. |
+| Straight traces in single frames | The per-column illumination term (`skysub.illum_columns`) absorbs continuum sources drifting < ~3 px end to end (partly up to ~6 px at S/N_opt 8). Since 2026-12-30 they are reported (`straight_candidates`, log warning) instead of lost, but not confirmed or extracted: one frame cannot separate them from column structure. A twilight/sky flat would remove the need for the term. |
 | Human ground truth (002/T012) | **User action.** Needed to judge the 8 extra continuum detections on `science.0025` and to enable real-frame truth tests (T052). Provisional exclusion zone 880–980 is used meanwhile. |
 | A/B reference dataset (Q-OPEN-3) | `science.0025/0028` share one pointing (not dithered). Real A/B tests use them only as a null pair. Please provide a dithered dataset. |
 | Dither from data alone | Off by default (`ab.measure_without_prior: false`): dither must come from config or headers (spurious offsets on the real null pair). Header→pixel conversion of `ARCOFFX/Y` is not implemented yet; pass `dither_offset_px` or `header_dither_px`. |
 | Benchmark D4 (002/T040) | Not run. Fast tier already shows pypeit mode at 0% for drifting traces at S/N 8 (bank 100%). Run `kosmos-reduce injection-test --grid full --detection-mode both` and record the outcome in research §3. |
-| QA plot (T031), decisions log (T037), CLI `find-objects` (T041), runtime check (T038), viewer (US5) | Not implemented. Full-frame runtime measured ad hoc: ~40–60 s single, ~65–80 s A/B (SC-007 target 60 s). |
+| QA plot (T031), decisions log (T037), CLI `find-objects` (T041), runtime check (T038), viewer (US5) | Not implemented, except the viewer, which is the review page of feature 003. Full-frame runtime measured ad hoc: ~40–60 s single, ~65–80 s A/B (SC-007 target 60 s). |
 | Fast injection tier | 55 s in pytest (S/N points of the success criteria only); the whole FAST_GRID via CLI takes ~140 s per detection mode. |
 | `test_profile_evaluation` flakiness | See Extraction (001) row. |
 

@@ -113,6 +113,26 @@ ab:
   measure_without_prior: false
 
 # ----------------------------------------------------------------------------
+# 003 Joint search for faint sources, and review (specs/003-joint-detection-review)
+# ----------------------------------------------------------------------------
+joint:
+  enabled: true
+  snr_thresh: 5.0             # list peaks above this significance; complete, not pure
+  mask_z: 25.0                # traces above this significance are masked during the search
+  default_drift: 17.0         # px end to end; used when no bright trace gives the curve
+review:
+  enabled: true               # write review/<frame>_review.html
+# Image used to show each candidate on the sky, and to match the slit to it
+identify:
+  image_source: none          # none | legacy | file | directory
+  image_path: null            # the FITS file, or a directory of FITS files (one or more bands)
+  ra: null                    # field centre in degrees; null = header of the science frame
+  dec: null
+  layer: ls-dr10              # Legacy Surveys layer. "legacy" sends the field position to legacysurvey.org
+  image_pixscale: null        # arcsec/px; needed only for images without WCS
+  image_zeropoint: null       # AB magnitude; null = read from the header, else no magnitudes
+
+# ----------------------------------------------------------------------------
 # Spatial Profile Fitting
 # ----------------------------------------------------------------------------
 spatial_profile:

@@ -219,3 +219,32 @@ def test_deprecated_001_aliases_warn():
     with pytest.warns(DeprecationWarning):
         cfg = FindObjConfig.from_dict({"trace_detection": {"min_snr": 4.0, "max_traces": 3}})
     assert cfg.findobj["snr_thresh"] == 4.0 and cfg.findobj["maxnumber_sci"] == 3
+
+
+# ---------------------------------------------------------------- traces parallel to the columns
+
+@pytest.mark.parametrize("drift", [0.0, 0.5])
+def test_straight_trace_is_reported_not_lost(drift):
+    """The per-column illumination term absorbs a source that stays in its columns (S/N 30 vanished)."""
+    fr = make_injected_frame(FrameSpec(seed=1, **CROP),
+                             [SourceSpec("continuum", x0=300, fwhm=5, drift=drift, snr_opt=15)])
+    r = find_objects(fr.to_findobj_input())
+    hits = [c for c in r.straight_candidates() if abs(c.x_ref - 300) < 2]
+    assert len(hits) == 1 and hits[0].status == "CANDIDATE" and hits[0].z > 10
+    assert all(t.candidate_id != hits[0].cand_id for t in r.traces)      # reported, never extracted
+    assert abs(r.to_table().meta["straight_candidates"][0]["x"] - 300) < 2
+
+
+def test_straight_trace_recovered_without_illumination_term():
+    fr = make_injected_frame(FrameSpec(seed=1, **CROP), [SourceSpec("continuum", x0=300, fwhm=5, drift=0, snr_opt=15)])
+    r = find_objects(fr.to_findobj_input(FindObjConfig({"skysub": {"illum_columns": False}})))
+    assert any(c.status == "CONFIRMED" and abs(c.x_ref - 300) < 2 for c in r.candidates)
+
+
+def test_no_straight_candidates_on_blank_or_drifting_frames():
+    for seed in range(3):
+        blank = make_injected_frame(FrameSpec(seed=400 + seed, **CROP), [])
+        assert find_objects(blank.to_findobj_input()).straight_candidates() == []
+    fr = make_injected_frame(FrameSpec(seed=1, **CROP), [SourceSpec("continuum", x0=300, fwhm=5, drift=6, snr_opt=15)])
+    r = find_objects(fr.to_findobj_input())
+    assert r.straight_candidates() == [] and any(c.status == "CONFIRMED" for c in r.candidates)

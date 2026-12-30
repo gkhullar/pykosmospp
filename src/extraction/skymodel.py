@@ -47,6 +47,7 @@ class SkyModel:
     mask_used: np.ndarray
     pass_index: int = 0
     params: dict = field(default_factory=dict)
+    illum_term: Optional[np.ndarray] = None   # part of ``model`` from the per-column illumination
 
 
 def _knots(t: np.ndarray, spacing: float, k: int = 3, min_per_span: int = 4) -> np.ndarray:
@@ -224,10 +225,12 @@ def fit_global_sky(data: np.ndarray, variance: np.ndarray, mask: Optional[np.nda
             fit_mask = new_mask
 
     model = S_img * (1.0 + p_cols)[None, :] + q_img
+    illum_term = None
     if illum_columns:
         # Non-parametric slit-illumination function: per-column multiplicative factor estimated
-        # with weights S^2/V, i.e. dominated by bright sky lines, so additive source continuum
-        # leaks only weakly. Masked columns (objects) are interpolated. On real KOSMOS frames the
+        # with weights S^2/V, i.e. dominated by bright sky lines, so continuum of a
+        # source that drifts across columns leaks only weakly. A source parallel to the columns is
+        # degenerate with this term; the loop reports those (``straight_trace``). Masked columns (objects) are interpolated. On real KOSMOS frames the
         # slit function has ~2.8% rms column-scale structure that a smooth polynomial cannot
         # follow; it raised the off-source z scatter of the continuum collapse 16x -> 5x after
         # this term (research 002 §6).
@@ -243,12 +246,14 @@ def fit_global_sky(data: np.ndarray, variance: np.ndarray, mask: Optional[np.nda
             pc = np.interp(np.arange(n_cols), idx, pc[idx])
             if illum_smooth and illum_smooth > 1:
                 pc = ndimage_median(pc, illum_smooth)
-            model = model + S_img * pc[None, :]
+            illum_term = S_img * pc[None, :]
+            illum_term[~inslit] = 0.0
+            model = model + illum_term
             params["illum_columns_rms"] = float(np.std(pc[geometry.col_min:geometry.col_max + 1]))
     model[~inslit] = 0.0
     params["rejected_frac"] = n_rej / max(good.sum(), 1)
     params["illum_poly"] = p_cols[geometry.col_min:geometry.col_max + 1:max(1, geometry.length // 8)].tolist()
-    return SkyModel(model, ~fit_mask, pass_index, params)
+    return SkyModel(model, ~fit_mask, pass_index, params, illum_term)
 
 
 def object_mask(shape, items: Iterable, geometry=None, *, local_maskwidth: float = 4.0,

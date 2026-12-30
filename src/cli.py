@@ -350,30 +350,58 @@ def add_calibrate_arguments(p):
     return p
 
 
-def add_identify_arguments(p):
-    """Arguments of ``kosmos-reduce identify``."""
-    p.add_argument('reduced_dir', type=Path, help='Output directory of a previous reduction')
-    p.add_argument('--frame', required=True, metavar='STEM', help='Science frame, e.g. science.0025')
-    p.add_argument('--ra', type=float, required=True, help='Approximate field centre, degrees')
-    p.add_argument('--dec', type=float, required=True, help='Approximate field centre, degrees')
-    p.add_argument('--image', type=Path, default=None,
-                   help='Local griz FITS cube centred on --ra/--dec (0.262 arcsec pixels, north up); '
-                        'default: download from Legacy Surveys')
-    p.add_argument('--layer', default='ls-dr10', help='Legacy Surveys layer (default: ls-dr10)')
-    p.add_argument('--extra-column', type=float, action='append', default=[], metavar='COLUMN',
-                   help='Also mark this detector column (repeatable)')
+def add_image_arguments(p):
+    """Image choice shared by ``identify`` and ``review``; each option overrides the ``identify`` config section."""
+    p.add_argument('--config', type=Path, help='Configuration file (default: config/kosmos_defaults.yaml)')
+    p.add_argument('--image-source', choices=['none', 'legacy', 'file', 'directory'],
+                   help='legacy downloads from legacysurvey.org, which sends it the field position')
+    p.add_argument('--image', type=Path, help='Your own FITS image, or a directory of them')
+    p.add_argument('--image-pixscale', type=float, help='arcsec/px, for an image without WCS')
+    p.add_argument('--ra', type=float, help='Field centre, degrees (default: header of the science frame)')
+    p.add_argument('--dec', type=float, help='Field centre, degrees')
+    p.add_argument('--layer', help='Legacy Surveys layer (default: ls-dr10)')
     p.add_argument('--verbose', action='store_true', help='Enable verbose logging')
     p.add_argument('--log-file', type=Path, help='Log file path')
     return p
 
 
+def image_config(args) -> dict:
+    """Configuration with the image options of the command line applied."""
+    config = load_config(args.config or Path(__file__).parent.parent / 'config' / 'kosmos_defaults.yaml')
+    ident = config['identify'] = dict(config.get('identify') or {})
+    if args.image is not None:
+        ident.update(image_path=str(args.image), image_source='directory' if args.image.is_dir() else 'file')
+    for key, value in (('image_source', args.image_source), ('image_pixscale', args.image_pixscale),
+                       ('ra', args.ra), ('dec', args.dec), ('layer', args.layer)):
+        if value is not None:
+            ident[key] = value
+    return config
+
+
+def add_identify_arguments(p):
+    """Arguments of ``kosmos-reduce identify``."""
+    p.add_argument('reduced_dir', type=Path, help='Output directory of a previous reduction')
+    p.add_argument('--frame', required=True, metavar='STEM', help='Science frame, e.g. science.0025')
+    p.add_argument('--extra-column', type=float, action='append', default=[], metavar='COLUMN',
+                   help='Also mark this detector column (repeatable)')
+    return add_image_arguments(p)
+
+
 def cmd_identify(args):
     """Match the slit to a sky image and list the object behind each trace."""
+    from astropy.io import fits
+    from .quality.field_image import load_field_image
     from .quality.slit_identify import identify_frame
     logger = logging.getLogger(__name__)
     try:
-        sol, objects = identify_frame(args.reduced_dir, args.frame, ra=args.ra, dec=args.dec, image=args.image,
-                                      layer=args.layer, extra_columns=args.extra_column)
+        settings = image_config(args)['identify']
+        if (settings.get('image_source') or 'none') == 'none':
+            if args.ra is None or args.dec is None:
+                raise ValueError('no image chosen; use --image-source legacy, or --image FILE_OR_DIRECTORY')
+            settings['image_source'] = 'legacy'        # --ra --dec alone has always meant a download
+        header = fits.getheader(args.reduced_dir / 'reduced_2d' / f'{args.frame}_skysub.fits')
+        field = load_field_image(settings, header, args.reduced_dir / 'images')
+        sol, objects = identify_frame(args.reduced_dir, args.frame, field=field, extra_columns=args.extra_column)
     except (OSError, ValueError) as exc:   # includes missing files and network errors
         logger.error(f'Identification failed: {exc}')
         return EXIT_INVALID_INPUT
@@ -381,7 +409,40 @@ def cmd_identify(args):
                 f'(next placement {sol.runner_up:.2f}): {"secure" if sol.secure else "AMBIGUOUS"}')
     for r in objects:
         logger.info(f"  column {r['column']:.0f}: RA {r['ra']:.5f} Dec {r['dec']:+.5f}  "
-                    f"r={r['r']:.2f}  r-z={r['r'] - r['z']:.2f}")
+                    + "  ".join(f"{b}={r[b]:.2f}" for b in field.bands))
+    return EXIT_SUCCESS
+
+
+def add_review_arguments(p):
+    """Arguments of ``kosmos-reduce review``."""
+    p.add_argument('reduced_dir', type=Path, help='Output directory of a previous reduction')
+    p.add_argument('--frame', required=True, metavar='STEM', help='Science frame, e.g. science.0025')
+    p.add_argument('--decisions', type=Path, metavar='CSV', help='Add the decisions saved from the review page')
+    p.add_argument('--real', type=float, action='append', default=[], metavar='COLUMN', help='Mark as real (repeatable)')
+    p.add_argument('--not-real', type=float, action='append', default=[], metavar='COLUMN',
+                   help='Mark as not real (repeatable)')
+    return add_image_arguments(p)
+
+
+def cmd_review(args):
+    """Record decisions about candidates and write the review page of one frame."""
+    from .extraction.review import decisions_path, merge_decisions, read_decisions, write_decisions
+    from .quality.review_page import review_frame
+    logger = logging.getLogger(__name__)
+    try:
+        if args.decisions is not None and not args.decisions.exists():
+            raise FileNotFoundError(f'{args.decisions} does not exist')
+        new = read_decisions(args.decisions) if args.decisions is not None else []
+        new = merge_decisions(new, [dict(column=c, decision='real', note='') for c in args.real]
+                              + [dict(column=c, decision='not_real', note='') for c in args.not_real])
+        if new:
+            path = decisions_path(args.reduced_dir, args.frame)
+            write_decisions(path, merge_decisions(read_decisions(path), new))
+            logger.info(f'{len(new)} decisions recorded in {path}. Reduce the frame again to apply them.')
+        logger.info(f'Review page: {review_frame(args.reduced_dir, args.frame, image_config(args))}')
+    except (OSError, ValueError) as exc:
+        logger.error(f'Review failed: {exc}')
+        return EXIT_INVALID_INPUT
     return EXIT_SUCCESS
 
 
@@ -405,7 +466,10 @@ Examples:
   kosmos-reduce calibrate /path/to/data --output-dir ./calibrations
   
   # Which sky object is each trace?
-  kosmos-reduce identify ./reduced --frame science.0025 --ra 150.0 --dec 2.0
+  kosmos-reduce identify ./reduced --frame science.0025 --image-source legacy
+
+  # Which candidates are real?
+  kosmos-reduce review ./reduced --frame science.0025 --image my_images/
 
   # Validate inputs
   kosmos-reduce /path/to/data --validate-only
@@ -489,7 +553,12 @@ Examples:
 
     add_identify_arguments(subparsers.add_parser(
         'identify',
-        help='Identify each trace on a Legacy Surveys image'
+        help='Identify each trace on a sky image'
+    ))
+
+    add_review_arguments(subparsers.add_parser(
+        'review',
+        help='Review page: decide which candidates are real'
     ))
 
     argv = sys.argv[1:] if argv is None else list(argv)
@@ -505,6 +574,12 @@ Examples:
             description='Match the slit to a sky image and identify each trace')).parse_args(argv[1:])
         setup_logging(verbose=id_args.verbose, log_file=id_args.log_file)
         return cmd_identify(id_args)
+    if argv and argv[0] == 'review':
+        rev_args = add_review_arguments(argparse.ArgumentParser(
+            prog='kosmos-reduce review',
+            description='Record decisions about candidates and write the review page')).parse_args(argv[1:])
+        setup_logging(verbose=rev_args.verbose, log_file=rev_args.log_file)
+        return cmd_review(rev_args)
     if argv and argv[0] == 'injection-test':
         inj_parser = add_injection_test_arguments(argparse.ArgumentParser(
             prog='kosmos-reduce injection-test',

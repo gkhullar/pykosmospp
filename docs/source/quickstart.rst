@@ -50,11 +50,16 @@ Look at the figures in ``reduced/diagnostic_plots``:
 
 .. code-block:: bash
 
-    kosmos-reduce identify reduced/ --frame science.0001 --ra 150.0 --dec 2.0
+    kosmos-reduce identify reduced/ --frame science.0001 --image-source legacy
 
-This finds the object behind each trace on a Legacy Surveys image (:ref:`slit_identification`).
+This finds the object behind each trace on a Legacy Surveys image. Use ``--image`` for your own (:ref:`slit_identification`).
 
-6. Use the spectrum
+6. Look for faint objects
+-------------------------
+
+Open ``reduced/review/science.0001_review.html``, mark which candidates are real, and reduce again (:ref:`review`).
+
+7. Use the spectrum
 -------------------
 
 .. code-block:: python

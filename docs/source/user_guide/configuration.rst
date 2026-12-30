@@ -48,14 +48,47 @@ Copy the whole of ``config/kosmos_defaults.yaml``, edit it, and pass it with ``-
      - Sky-model knot spacing (rows)
    * - ``skysub.illum_columns``
      - null
-     - Per-column illumination term. Null means on for single frames, off for A−B. Turn it off for straight traces
-       (:ref:`algorithm_trace_detection`).
+     - Per-column illumination term. Null means on for single frames, off for A−B. See
+       :ref:`straight_traces`.
    * - ``extraction.min_z``
      - 15
      - Extract continuum traces above this significance
    * - ``extraction.aperture_width``
      - 24
      - Full width (pixels)
+   * - ``joint.enabled``
+     - true
+     - Second search for faint sources (:ref:`joint_search`)
+   * - ``joint.snr_thresh``
+     - 5.0
+     - List joint-search peaks above this significance
+   * - ``joint.mask_z``
+     - 25
+     - Traces above this are masked while the joint search looks for faint ones
+   * - ``joint.default_drift``
+     - 17
+     - Drift assumed if no bright trace gives the curve (pixels, end to end)
+   * - ``review.enabled``
+     - true
+     - Write a review page for every frame (:ref:`review`)
+   * - ``identify.image_source``
+     - none
+     - ``none``, ``legacy``, ``file`` or ``directory`` (:ref:`image_sources`)
+   * - ``identify.image_path``
+     - null
+     - Your FITS file or directory
+   * - ``identify.ra``, ``identify.dec``
+     - null
+     - Field centre in degrees; null reads the header of the science frame
+   * - ``identify.layer``
+     - ls-dr10
+     - Legacy Surveys layer
+   * - ``identify.image_pixscale``
+     - null
+     - arcsec per pixel, only for an image without WCS
+   * - ``identify.image_zeropoint``
+     - null
+     - AB zeropoint, if the image header has none
    * - ``wavelength.poly_order``
      - 5
      - Chebyshev order of the arc solution
@@ -63,8 +96,9 @@ Copy the whole of ``config/kosmos_defaults.yaml``, edit it, and pass it with ``-
 Finding fainter objects
 =======================
 
-Lower ``extraction.min_z`` to 5--8. Expect false detections: the default was chosen on two frames, where everything above
-17 was seen in both and most of what lay below was not. Compare exposures before trusting an addition.
+Look at the review page and mark the real ones (:ref:`review`). Lowering ``extraction.min_z`` to 5--8 extracts every
+weak candidate instead, including the false ones: the default of 15 was chosen on two frames, where everything above 17
+was seen in both and most of what lay below was not.
 
 Old setting names
 =================

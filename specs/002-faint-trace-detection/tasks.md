@@ -86,10 +86,12 @@
 
 ## Phase 8: User Story 5 — Interactive Confirmation Viewer (P3)
 
-- [ ] T043 [P] [US5] Tests: viewer driven with Agg backend and synthetic events returns accepted ids and manual placements
-- [ ] T044 [US5] Implement `src/extraction/interactive.py` (residual image, traces by status, z profile, accept/reject, click-to-place manual trace)
-- [ ] T045 [US5] Wire `--mode interactive` in pipeline/CLI; cancellation returns exit code 5 (001 cli-spec)
-- [ ] T046 [US5] Viewer decisions recorded through T037
+> US5 is implemented by 003/US2 as a static review page plus a decisions file (2026-12-30). T043–T046 are closed by 003/T008–T010.
+
+- [x] T043 (superseded) [P] [US5] Tests: viewer driven with Agg backend and synthetic events returns accepted ids and manual placements
+- [x] T044 (superseded) [US5] Implement `src/extraction/interactive.py` (residual image, traces by status, z profile, accept/reject, click-to-place manual trace)
+- [x] T045 (superseded) [US5] Wire `--mode interactive` in pipeline/CLI; cancellation returns exit code 5 (001 cli-spec)
+- [x] T046 (superseded) [US5] Viewer decisions recorded through T037
 
 ## Phase 9: Polish
 

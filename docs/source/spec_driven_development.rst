@@ -148,6 +148,8 @@ finish. Most of the current rules answer a specific failure.
      - Features that find or extract sources must be tested by injection and recovery.
    * - Gain, read noise and spatial scale were configured without being measured. All three were wrong.
      - They were measured from flats, biases and survey images (:ref:`algorithm_calibration`).
+   * - Single-frame tests only injected sources that drift along the slit. Straight ones vanished without a message.
+     - Straight sources are now injected too, and the pipeline reports them (:ref:`straight_traces`).
    * - Tests on synthetic frames passed, but the real single-frame limit was several times worse.
      - The gap is documented (:ref:`algorithm_trace_detection`), and tests on real frames are part of the method.
 
@@ -172,11 +174,13 @@ Where this project still falls short
   provisional.
 * The injection code still uses the old gain and read noise. Synthetic results are self-consistent, but signal-to-noise
   values for sources injected into real frames are not yet correct.
-* The single-frame tests only injected continuum sources that drift along the slit. A perfectly straight one turned out to
-  be invisible (:ref:`algorithm_trace_detection`).
 * Nobody has yet marked the true sources on a real frame by hand, so detections there have no independent reference.
-* Trace identification (:ref:`slit_identification`) was developed in conversation, with tests but no specification. Its
-  requirements are recorded only in the code and these pages.
+  The :ref:`review page <review>` now makes this easy.
+* Trace matching (:ref:`slit_identification`) was developed in conversation, with tests but no specification. Only its image
+  sources have one, in `feature 003
+  <https://github.com/gkhullar/pykosmospp/tree/main/specs/003-joint-detection-review>`_.
+* The joint search (:ref:`joint_search`) was prototyped on real frames before its specification was written, and its
+  tests were written after its code. Its thresholds were chosen on the frames used to test it.
 
 Starting your own
 =================

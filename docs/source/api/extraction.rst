@@ -20,6 +20,20 @@ Detection
    :members:
    :show-inheritance:
 
+Joint search
+============
+
+.. automodule:: pykosmospp.extraction.joint_search
+   :members:
+   :show-inheritance:
+
+Review decisions
+================
+
+.. automodule:: pykosmospp.extraction.review
+   :members:
+   :show-inheritance:
+
 Types and settings
 ==================
 

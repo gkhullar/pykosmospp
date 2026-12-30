@@ -58,7 +58,7 @@ skysub:
   min_mask_halfwidth: 6         # extension (px)
   max_mask_frac: 0.8            # pypeit: max_mask_frac
   skip_final_global: null       # pypeit: skip_final_global. null = auto (True in A/B mode, False in single mode).
-  illum_columns: null           # extension. Per-column multiplicative slit-illumination term in the sky model (weights S^2/V, objects masked). null = auto (True single mode, False A/B).
+  illum_columns: null           # extension. Per-column multiplicative slit-illumination term in the sky model (weights S^2/V, objects masked). null = auto (True single mode, False A/B). Absorbs sources drifting < ~3 px; these are reported with flag straight_trace (research F21).
   sky_sys_rows: null            # extension. Tilt/flexure uncertainty (rows) propagated into the DETECTION variance as (sky_sys_rows * dSky/drow)^2 in single mode; null = TiltModel.rms.
   user_regions: null            # pypeit: user_regions (e.g. ":10,35:65,80:")
 

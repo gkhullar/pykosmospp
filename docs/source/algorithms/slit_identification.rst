@@ -9,22 +9,52 @@ trace.
 
 .. code-block:: bash
 
-    kosmos-reduce identify reduced/ --frame science.0001 --ra 150.0 --dec 2.0
+    kosmos-reduce identify reduced/ --frame science.0001 --image-source legacy
+    kosmos-reduce identify reduced/ --frame science.0001 --image my_r_band.fits
+    kosmos-reduce identify reduced/ --frame science.0001 --image tonight/
 
-``--ra`` and ``--dec`` are the approximate field centre in degrees. Within about 20 arcsec is enough.
+The field centre is read from the header of the science frame. Within about 20 arcsec is enough; override it with ``--ra``
+and ``--dec`` (degrees). To match every frame during the reduction, set the image in the configuration file instead.
+
+.. _image_sources:
+
+Choosing the image
+==================
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 78
+
+   * - ``identify.image_source``
+     - Image
+   * - ``none`` (default)
+     - No image and no slit match
+   * - ``legacy``
+     - Cutout in *griz* (6.5 arcmin), downloaded from the `Legacy Surveys <https://www.legacysurvey.org>`_ and kept in
+       ``<reduced>/images``
+   * - ``file``
+     - One FITS file, ``identify.image_path``: an image or a cube
+   * - ``directory``
+     - All FITS files in ``identify.image_path``, for example one per filter. Files in the same filter are averaged.
+
+Your own images may have any orientation and pixel scale if they have a WCS. They must cover the field centre; ideally they
+cover the whole slit (about 5 arcmin). Filters are read from ``FILTER`` or ``BAND``, zeropoints from ``MAGZERO``,
+``MAGZP`` or ``PHOTZP``. Without a zeropoint, no magnitudes are given.
+
+An image **without WCS** also works, one file only, if you set ``identify.image_pixscale``. The slit is matched, but the
+angle is relative to the image and no sky positions are given.
 
 Method
 ======
 
-1. **Image.** A griz cutout (6.5 arcmin) is downloaded from the `Legacy Surveys <https://www.legacysurvey.org>`_ and kept in
-   ``<reduced>/images``. Use ``--image`` for a local file instead.
+1. **Image.** Every source is put on one grid: north up, 0.262 arcsec pixels.
 2. **Observed profile.** The sky-subtracted frame is collapsed along the spectral axis, following the drift of the
    brightest trace.
-3. **Model profiles.** The *r* image is sampled through a 2 arcsec slit at every position angle (2° steps), offsets up
+3. **Model profiles.** The *r* image (or the nearest filter available) is sampled through a 2 arcsec slit at every position angle (2° steps), offsets up
    to 20 arcsec, and both directions.
 4. **Match.** The normalised cross-correlation of the two profiles is computed for all positions along the slit. The five
    best distinct placements are refined in angle, offset and pixel scale.
-5. **Identification.** Each trace column is converted to RA and Dec, and *griz* magnitudes are measured there.
+5. **Identification.** Each trace column is converted to RA and Dec, and magnitudes are measured there.
 
 The position angle in the FITS header is **not** used, so it is an independent check.
 
@@ -55,7 +85,8 @@ Outputs
 Privacy
 =======
 
-The coordinates you give are sent to legacysurvey.org. If your target is confidential, use ``--image``. The server limits
+Only ``legacy`` uses the network: it sends the field centre to legacysurvey.org. If your target is confidential, use your
+own image. ``--ra`` and ``--dec`` without any image option also mean ``legacy``. The server limits
 the request rate; the command waits and retries when asked to.
 
 From Python
@@ -65,6 +96,6 @@ From Python
 
     from pykosmospp.quality.slit_identify import identify_frame
 
-    slit, objects = identify_frame("reduced", "science.0001", ra=150.0, dec=2.0)
+    slit, objects = identify_frame("reduced", "science.0001", image="my_r_band.fits")
     print(slit.pa, slit.correlation, slit.runner_up, slit.secure)
     print(slit.sky(1015.0))        # RA, Dec of any detector column

@@ -13,6 +13,20 @@ Slit identification
    :members:
    :show-inheritance:
 
+Field images
+============
+
+.. automodule:: pykosmospp.quality.field_image
+   :members:
+   :show-inheritance:
+
+Review page
+===========
+
+.. automodule:: pykosmospp.quality.review_page
+   :members:
+   :show-inheritance:
+
 Figures
 =======
 

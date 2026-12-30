@@ -177,6 +177,9 @@ class FindObjConfig:
 # Detection candidates and results
 # ---------------------------------------------------------------------------
 
+STRAIGHT_FLAG = "straight_trace"
+
+
 @dataclass
 class DetectionCandidate:
     """One positive or negative detection in one channel (data-model §4)."""
@@ -273,7 +276,7 @@ class FindObjectsResult:
         return cards
 
     def to_table(self):
-        """astropy Table with one row per trace."""
+        """astropy Table with one row per trace. Straight sources absorbed by the sky model are in the metadata."""
         from astropy.table import Table
         rows = []
         for t in self.traces:
@@ -287,7 +290,16 @@ class FindObjectsResult:
                 coeffs=np.pad(np.asarray(t.legendre_coeffs if t.legendre_coeffs is not None else [], float),
                               (0, max(0, 8 - len(t.legendre_coeffs if t.legendre_coeffs is not None else []))))[:8],
             ))
-        return Table(rows=rows) if rows else Table()
+        table = Table(rows=rows) if rows else Table()
+        straight = self.straight_candidates()
+        if straight:
+            table.meta["straight_candidates"] = [dict(x=round(float(c.x_ref), 1), z=round(float(c.z), 1),
+                                                      drift=round(float(c.drift), 1)) for c in straight]
+        return table
+
+    def straight_candidates(self) -> List[DetectionCandidate]:
+        """Possible sources parallel to the columns, which the illumination term absorbed."""
+        return [c for c in self.candidates if STRAIGHT_FLAG in c.flags]
 
     def to_yaml(self, path) -> None:
         """Per-frame YAML log (constitution III)."""

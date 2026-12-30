@@ -47,10 +47,30 @@ Find the sky object behind each trace. See :ref:`slit_identification`.
 
 .. code-block:: bash
 
-    kosmos-reduce identify reduced/ --frame science.0001 --ra 150.0 --dec 2.0
+    kosmos-reduce identify reduced/ --frame science.0001 --image-source legacy
 
-Options: ``--image FILE`` (local griz cube), ``--layer NAME`` (default ``ls-dr10``), ``--extra-column COLUMN``
-(repeatable).
+Image options, which override the ``identify`` section of the configuration file:
+
+* ``--image-source``: ``none``, ``legacy``, ``file`` or ``directory``
+* ``--image PATH``: your own FITS file, or a directory of them
+* ``--image-pixscale``: arcsec per pixel, for an image without WCS
+* ``--ra``, ``--dec``: field centre in degrees
+* ``--layer``: Legacy Surveys layer (default ``ls-dr10``)
+
+``--extra-column COLUMN`` (repeatable) marks one more detector column.
+
+review
+======
+
+Decide which candidates are real. See :ref:`review`.
+
+.. code-block:: bash
+
+    kosmos-reduce review reduced/ --frame science.0001 --image tonight/
+    kosmos-reduce review reduced/ --frame science.0001 --decisions ~/Downloads/science.0001_decisions.csv
+    kosmos-reduce review reduced/ --frame science.0001 --real 734 --not-real 1475
+
+It rewrites the review page and accepts the same image options. Decisions take effect when the frame is reduced again.
 
 calibrate
 =========

@@ -29,7 +29,7 @@ from scipy import ndimage
 from ..conventions import SlitGeometry
 from ..models import Trace
 from .findobj import detect_continuum, detect_lines
-from .findobj_types import DetectionCandidate, FindObjConfig, FindObjectsInput, FindObjectsResult
+from .findobj_types import STRAIGHT_FLAG, DetectionCandidate, FindObjConfig, FindObjectsInput, FindObjectsResult
 from .skymodel import fit_global_sky, object_mask
 from .tracefit import crutch_trace, fit_trace, load_reference_trace
 
@@ -46,6 +46,9 @@ def _thresholds(cfg: FindObjConfig, mode: str) -> Dict[str, float]:
         line_floor = f["line_snr_thresh"] - 1.0
     return dict(cont_floor=f["candidate_thresh"], cont=f["snr_thresh"],
                 line_floor=max(line_floor, f["candidate_thresh"]), line=f["line_snr_thresh"])
+
+
+STRAIGHT_MAX_DRIFT = 8.0      # px end to end; at S/N_opt 8 absorption still matters at 6 px
 
 
 def _detect_all(R, V, mask, geom, cfg, mode, exclude) -> List[DetectionCandidate]:
@@ -334,6 +337,32 @@ def find_objects(inp: FindObjectsInput) -> FindObjectsResult:
         _confirm_single(cands, th, final_masked)
         log.append("S6: single-frame confirmation (post-mask threshold)")
 
+    # Sources parallel to the columns are absorbed by the per-column illumination term. Search
+    # again with that term put back, and list what only appears there. In one frame such a source
+    # cannot be told from column structure, so it is reported, never confirmed.
+    absorbed = set()
+    if mode == "single" and sky.illum_term is not None:
+        back, _ = detect_continuum(data - sky.model + sky.illum_term,
+                                   _detection_variance(var, sky.model, inp.tilt, cfg, mode), mask, geom, cfg,
+                                   sign=1, exclude=[c for c in cands if c.status == "CONFIRMED"],
+                                   threshold=f["snr_thresh"], id_start=len(cands))
+        straight = []
+        for c in back:
+            known = [q for q in cands if _same(c, q, n_rows)]
+            if abs(c.drift) > STRAIGHT_MAX_DRIFT or any(q.status == "CONFIRMED" for q in known):
+                continue
+            if known:                                   # already a weak candidate: only flag it
+                c = known[0]
+            else:
+                c.cand_id, c.status = len(cands), "CANDIDATE"
+                cands.append(c)
+                absorbed.add(c.cand_id)
+            c.flags.append(STRAIGHT_FLAG)
+            straight.append(c)
+        if straight:
+            log.append(f"S6: {len(straight)} straight candidate(s) absorbed by the illumination term, at x = "
+                       + ", ".join(f"{c.x_ref:.0f}" for c in straight))
+
     # maxnumber per sign among confirmed
     if f["maxnumber_sci"] is not None:
         for s in (1, -1):
@@ -354,6 +383,7 @@ def find_objects(inp: FindObjectsInput) -> FindObjectsResult:
         reference, ref_method = inp.reference_trace, "std_crutch"
     traces: List[Trace] = []
     want = [c for c in cands if c.status == "CONFIRMED" or (f["keep_candidates"] and c.status == "CANDIDATE")]
+    want = [c for c in want if c.cand_id not in absorbed]
     want.sort(key=lambda c: (c.channel != "continuum", -c.z))
     traced_cont = []
     for c in want:

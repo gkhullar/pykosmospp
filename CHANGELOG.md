@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Injection-recovery harness: `kosmos-reduce injection-test`
 - Per-trace wavelength solution corrected with night-sky lines (`src/wavelength/arc.py`)
 - `kosmos-reduce identify`: match the slit to Legacy Surveys images (`src/quality/slit_identify.py`)
+- Possible sources parallel to the detector columns, absorbed by the sky model, are now reported (`straight_candidates`)
+- Joint search for faint curved sources, with the column pattern as correlated noise (`src/extraction/joint_search.py`, feature 003)
+- Review page and decisions file: `review/<frame>_review.html`, `kosmos-reduce review` (feature 003)
+- `identify` accepts a Legacy Surveys download, one FITS file or a directory of frames; new config section `identify`, default `none`
+- Every run writes `provenance_<time>.yaml` (settings, versions, input files); spectra carry `PIPEVER`
+- `scripts/compare_pykosmos.py`: comparison with pyKOSMOS on the same frames
 - Joint extraction of close neighbours and coaddition of exposures (`src/extraction/deblend.py`)
 - `--science` option; all sub-packages are now installed; arc-lamp templates are now in the repository
 

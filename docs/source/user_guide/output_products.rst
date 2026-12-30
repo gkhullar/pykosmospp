@@ -7,6 +7,7 @@ Output Products
 .. code-block:: text
 
     reduced/
+    ├── provenance_<time>.yaml                 settings, software versions and input files of each run
     ├── calibrations/
     │   ├── master_bias.fits
     │   └── flat_response.fits
@@ -16,6 +17,10 @@ Output Products
     ├── reduced_2d/
     │   ├── science.0001_skysub.fits
     │   └── science.0001_candidates.ecsv
+    ├── review/
+    │   ├── science.0001_review.html           open in a browser
+    │   ├── science.0001_candidates.ecsv       list shown on the page
+    │   └── science.0001_decisions.csv         your decisions
     ├── diagnostic_plots/
     │   ├── science.0001_spectra.png
     │   ├── science.0001_2d.png
@@ -87,6 +92,12 @@ Header keywords
      - Range covered by arc lines (Å)
    * - ``MEDSNR``
      - Median signal-to-noise per pixel
+   * - ``REVIEW``
+     - Your decision about the object (``real``, ``unsure``), or empty
+   * - ``PIPEVER``
+     - Version of this pipeline
+   * - ``FIELDRA``, ``FIELDDEC``
+     - Pointing from the raw header
    * - ``ARCFILE``, ``GAIN``, ``RDNOISE``
      - Arc frame and detector constants used
 
@@ -96,11 +107,15 @@ Header keywords
 ``<frame>_skysub.fits`` has the extensions ``SKYSUB``, ``VARIANCE``, ``SKY`` and ``MASK`` (1 = bad), in flat-fielded
 electrons. Rows are spectral, and wavelength decreases with row.
 
-Candidate table
-===============
+Candidate tables
+================
 
-``<frame>_candidates.ecsv`` lists every trace that was found, including those not extracted, with its significance
-``z``, detection channel and position ``x_mid``.
+``reduced_2d/<frame>_candidates.ecsv`` lists every trace of the main search, including those not extracted, with its
+significance ``z``, detection channel and position ``x_mid``.
+
+``review/<frame>_candidates.ecsv`` is the list to review: the positive continuum traces of both searches. ``z_loop`` and
+``z_joint`` are the significances in the main and the joint search. ``n_negative`` is the number of negative peaks in the
+same frame that are at least as strong. ``track`` holds the Legendre coefficients of the trace.
 
 Figures
 =======

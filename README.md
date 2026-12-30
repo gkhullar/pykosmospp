@@ -48,7 +48,8 @@ This project extends the original pyKOSMOS with AI-assisted development, spec-dr
 - **Faint-object finding**: matched filters and sky modelling in one loop, tested by source injection
 - **Optimal extraction**: Horne (1986) weights with cosmic rays masked (L.A.Cosmic)
 - **Wavelengths per trace**: Ne+Ar+Kr arc fit, corrected with night-sky lines
-- **Slit identification**: matches the slit to Legacy Surveys images and names the object behind each trace
+- **Candidate review**: a second search lists faint sources against the detector's column structure; you decide on a web page which are real
+- **Slit identification**: matches the slit to a Legacy Surveys download, your own image, or a directory of images
 - **Close neighbours and repeated exposures**: joint extraction and coaddition
 
 Not included: flux calibration, and command-line reduction of dithered pairs. Only the low-resolution red setup has been tested, on two exposures from one night. See [What Is New](https://pykosmospp.readthedocs.io/en/latest/changelog.html).
@@ -94,11 +95,12 @@ data/
 └── science/    # ≥1
 ```
 
-**2. Reduce, then identify the traces**
+**2. Reduce, identify the traces, and review faint candidates**
 
 ```bash
 kosmos-reduce data/ --output-dir reduced/
-kosmos-reduce identify reduced/ --frame science.0001 --ra 150.0 --dec 2.0
+kosmos-reduce identify reduced/ --frame science.0001 --image-source legacy    # or --image my_frames/
+kosmos-reduce review reduced/ --frame science.0001                             # writes reduced/review/science.0001_review.html
 ```
 
 **3. Read a spectrum**
@@ -232,6 +234,9 @@ pykosmospp/
 4. **Extract** with optimal weights
 5. **Calibrate wavelengths** along each trace; typical residuals 0.02–0.06 Å (arc) and 0.11–0.14 Å (sky lines)
 6. **Identify** each trace on a sky image
+7. **Review** the faint candidates, and reduce again with your decisions
+
+What is better than pyKOSMOS, and what is not: [Comparison with pyKOSMOS](https://pykosmospp.readthedocs.io/en/latest/comparison.html)
 
 ---
 
@@ -241,7 +246,7 @@ pykosmospp/
 pytest tests/
 ```
 
-Tests are never skipped or marked as expected failures. Currently 160 of 200 pass, 34 fail and 6 cannot run. The failures are older tests of v0.2 functions; each is listed in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+Tests are never skipped or marked as expected failures. Currently 198 of 238 pass, 34 fail and 6 cannot run. The failures are older tests of v0.2 functions; each is listed in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ---
 
@@ -403,7 +408,8 @@ copies or substantial portions of the Software.
 ### Version 0.3.0 (in development)
 - [x] Pipeline rebuilt: raw frames to 1D spectra on real data
 - [x] Faint-object finding tested by source injection
-- [x] Slit identification on Legacy Surveys images
+- [x] Slit identification on survey images or your own
+- [x] Joint search for faint sources, with human review
 
 ### Planned
 - [ ] Dithered pairs in the command-line pipeline

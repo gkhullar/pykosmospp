@@ -4,7 +4,7 @@ The light along the slit in the reduced 2D frame is compared with the light an i
 through a 2 arcsec slit, for every position angle, offset, pixel scale and direction. The header
 position angle is not used, so agreement with it is an independent check.
 
-1. ``fetch_legacy_cutout``: Legacy Surveys image (griz FITS), cached on disk;
+1. an image of the field: a Legacy Surveys download, or your own (``field_image``);
 2. ``slit_profile``: spatial profile of the frame, trace drift removed;
 3. ``match_slit``: coarse search of all angles, then refinement -> ``SlitSolution``;
 4. ``identify_objects``: sky position and image magnitudes of each trace;
@@ -25,12 +25,12 @@ from astropy.table import Table
 from scipy.ndimage import gaussian_filter1d, map_coordinates, median_filter, uniform_filter1d
 
 from ..conventions import KOSMOS_PLATE_SCALE
+from .field_image import LEGACY_SOFTENING, FieldImage, load_images, load_legacy
 
 logger = logging.getLogger(__name__)
 
 CUTOUT_URL = ("https://www.legacysurvey.org/viewer/fits-cutout?ra={ra:.6f}&dec={dec:.6f}"
               "&layer={layer}&pixscale={pixscale}&bands={bands}&size={size}")
-IMAGE_SOFTENING = 0.02   # nanomaggies per pixel; arcsinh stretch of the image profile
 
 
 def fetch_legacy_cutout(ra: float, dec: float, cache_dir, *, layer: str = "ls-dr10", bands: str = "griz",
@@ -119,7 +119,7 @@ def image_slit_profiles(image: np.ndarray, pixscale: float, pa: float, offsets: 
     return s * pixscale, prof - np.median(prof, axis=1, keepdims=True)
 
 
-def _search(profile, image, pixscale, pas, offsets, scales):
+def _search(profile, image, pixscale, pas, offsets, scales, softening):
     """Rows of (correlation, pa, offset, scale, direction, s of first column), best start per trial."""
     size, res = profile.size, []
     o = (profile - profile.mean())
@@ -133,7 +133,7 @@ def _search(profile, image, pixscale, pas, offsets, scales):
             if grid.size <= size:
                 continue
             model = np.array([np.interp(grid, s, p) for p in prof])
-            model = np.arcsinh(np.clip(model, 0, None) / IMAGE_SOFTENING)
+            model = np.arcsinh(np.clip(model, 0, None) / softening)
             for direction in (1, -1):
                 q = model[:, ::direction]
                 F, F2 = np.fft.rfft(q, n, axis=1), np.fft.rfft(q ** 2, n, axis=1)
@@ -147,7 +147,8 @@ def _search(profile, image, pixscale, pas, offsets, scales):
 
 def match_slit(profile: np.ndarray, columns: np.ndarray, image: np.ndarray, pixscale: float, *,
                ra0: float = np.nan, dec0: float = np.nan, scale: float = KOSMOS_PLATE_SCALE,
-               max_offset: float = 20.0, n_refine: int = 5) -> SlitSolution:
+               max_offset: float = 20.0, n_refine: int = 5,
+               softening: float = LEGACY_SOFTENING) -> SlitSolution:
     """Find the slit placement on ``image`` (north up, east left) that reproduces ``profile``.
 
     All position angles are searched in 2 degree steps, both directions, and perpendicular
@@ -157,7 +158,8 @@ def match_slit(profile: np.ndarray, columns: np.ndarray, image: np.ndarray, pixs
     o = gaussian_filter1d(np.asarray(profile, float), 1.5)
     sig = 1.4826 * np.median(np.abs(o - np.median(o)))
     o = np.arcsinh(np.clip(o, 0, None) / (3 * sig))
-    coarse = _search(o, image, pixscale, np.arange(0, 180, 2.0), np.arange(-max_offset, max_offset + 0.1, 1.0), [scale])
+    coarse = _search(o, image, pixscale, np.arange(0, 180, 2.0), np.arange(-max_offset, max_offset + 0.1, 1.0), [scale],
+                     softening)
     if coarse.size == 0:
         raise ValueError("The image is smaller than the slit")
 
@@ -170,7 +172,7 @@ def match_slit(profile: np.ndarray, columns: np.ndarray, image: np.ndarray, pixs
     while len(refined) < n_refine and len(left):
         b = left[left[:, 0].argmax()]
         fine = _search(o, image, pixscale, b[1] + np.arange(-2, 2.1, 0.5), b[2] + np.arange(-1.5, 1.6, 0.25),
-                       scale * (1 + np.arange(-0.02, 0.021, 0.01)))
+                       scale * (1 + np.arange(-0.02, 0.021, 0.01)), softening)
         refined.append(fine[fine[:, 0].argmax()])
         left = left[distinct(left, b)]
     refined = np.array(refined)
@@ -186,7 +188,8 @@ def match_slit(profile: np.ndarray, columns: np.ndarray, image: np.ndarray, pixs
 
 
 def identify_objects(solution: SlitSolution, columns: Sequence[float], cube: np.ndarray, pixscale: float,
-                     bands: str = "griz", radius: float = 1.25) -> Table:
+                     bands: Sequence[str] = "griz", radius: float = 1.25,
+                     zeropoints: Optional[Sequence[float]] = None) -> Table:
     """Sky position and aperture magnitudes (AB, not seeing-matched) of each trace."""
     e, n = solution.offsets(np.asarray(columns, float))
     ra, dec = solution.sky(np.asarray(columns, float))
@@ -194,26 +197,38 @@ def identify_objects(solution: SlitSolution, columns: Sequence[float], cube: np.
     yy, xx = np.indices(cube.shape[1:])
     cy, cx = (np.array(cube.shape[1:]) - 1) / 2
     for k, band in enumerate(bands):
-        bkg, mags = np.median(cube[k]), []
+        bkg, mags, zp = np.median(cube[k]), [], 22.5 if zeropoints is None else zeropoints[k]
         for a, b in zip(e, n):
             ap = np.hypot(xx - (cx - a / pixscale), yy - (cy + b / pixscale)) < radius / pixscale
             f = (cube[k][ap] - bkg).sum()
-            mags.append(22.5 - 2.5 * np.log10(f) if f > 0 else np.nan)
+            mags.append(zp - 2.5 * np.log10(f) if f > 0 else np.nan)
         out[band] = np.array(mags)
     return out
 
 
+def display_image(cube: np.ndarray, bands: Sequence[str]) -> np.ndarray:
+    """RGB image if g, r and z (or i) are there, else one band with an arcsinh stretch."""
+    from astropy.visualization import make_lupton_rgb
+    bands = list(bands)
+    red = next((b for b in "zi" if b in bands), None)
+    if red and "g" in bands and "r" in bands:
+        r, g, b = (cube[bands.index(k)] - np.median(cube[bands.index(k)]) for k in (red, "r", "g"))
+        unit = max(1.4826 * np.median(np.abs(g)), 1e-12) / 0.004      # 0.004 nanomaggies: Legacy Surveys r noise
+        return make_lupton_rgb(0.75 * r / unit, 1.15 * g / unit, 2.0 * b / unit, minimum=-0.005, stretch=0.09, Q=8)
+    plane = cube[next((bands.index(b) for b in "riz" if b in bands), 0)]
+    plane = plane - np.median(plane)
+    return np.arcsinh(np.clip(plane / max(1.4826 * np.median(np.abs(plane)), 1e-12), -1, 300) / 3)
+
+
 def plot_slit_identification(solution: SlitSolution, objects: Table, cube: np.ndarray, pixscale: float, path,
-                             bands: str = "griz", labels: Optional[Sequence[str]] = None,
+                             bands: Sequence[str] = "griz", labels: Optional[Sequence[str]] = None,
                              thumbnail: float = 20.0) -> None:
     """Colour image of the whole slit with every object marked, and one thumbnail each."""
     import matplotlib.pyplot as plt
     from matplotlib import patheffects
-    from astropy.visualization import make_lupton_rgb
     from .spectrum_plots import use_project_style
     use_project_style()
-    blue, green, red = (cube[bands.index(b)] - np.median(cube[bands.index(b)]) for b in "grz")
-    rgb = make_lupton_rgb(0.75 * red, 1.15 * green, 2.0 * blue, minimum=-0.005, stretch=0.09, Q=8)
+    rgb = display_image(cube, bands)
     h = cube.shape[-1] / 2 * pixscale
     extent, t = [h, -h, -h, h], np.radians(solution.pa)
     labels = [f"{c:.0f}" for c in objects["column"]] if labels is None else list(labels)
@@ -222,7 +237,7 @@ def plot_slit_identification(solution: SlitSolution, objects: Table, cube: np.nd
     order = np.argsort(objects["column"])
 
     def draw(ax):
-        ax.imshow(rgb, extent=extent, origin="lower")
+        ax.imshow(rgb, extent=extent, origin="lower", cmap="gray")
         s = np.array([-2 * h, 2 * h])
         for e in (-1, 1):
             q = solution.offset + e
@@ -260,42 +275,53 @@ def plot_slit_identification(solution: SlitSolution, objects: Table, cube: np.nd
     plt.close(fig)
 
 
-def identify_frame(reduced_dir, frame: str, *, ra: float, dec: float, image=None, layer: str = "ls-dr10",
-                   extra_columns: Sequence[float] = ()) -> Tuple[SlitSolution, Table]:
+def match_frame(reduced_dir, frame: str, field: FieldImage) -> SlitSolution:
+    """Place the slit of a reduced frame on ``field``, following the most significant trace."""
+    reduced_dir = Path(reduced_dir)
+    tables = [Table.read(f) for f in sorted((reduced_dir / "spectra_1d").glob(f"{frame}_x*.fits"))]
+    if not tables:
+        raise FileNotFoundError(f"No spectra of {frame} in {reduced_dir / 'spectra_1d'}")
+    best = max(tables, key=lambda t: t.meta["TRCZ"])
+    best.sort("row")
+    with fits.open(reduced_dir / "reduced_2d" / f"{frame}_skysub.fits") as h:
+        skysub, mask, sky = (h[k].data.astype(float) for k in ("SKYSUB", "MASK", "SKY"))
+    level = np.median(sky[1800:3300], axis=0)
+    lit = np.flatnonzero(level > 0.3 * np.percentile(level, 90))
+    cols, prof = slit_profile(skysub, mask, np.array(best["column"], float), (int(lit[0]) + 15, int(lit[-1]) - 15))
+    solution = match_slit(prof, cols, field.match_plane, field.pixscale, ra0=field.ra0, dec0=field.dec0,
+                          softening=field.softening)
+    if not solution.secure:
+        logger.warning(f"Slit match is ambiguous: correlation {solution.correlation:.2f}, "
+                       f"next placement {solution.runner_up:.2f}")
+    return solution
+
+
+def identify_frame(reduced_dir, frame: str, *, ra: Optional[float] = None, dec: Optional[float] = None, image=None,
+                   layer: str = "ls-dr10", extra_columns: Sequence[float] = (),
+                   field: Optional[FieldImage] = None) -> Tuple[SlitSolution, Table]:
     """Run the whole identification on the products of ``kosmos-reduce`` for one frame.
 
-    ``image`` is a local griz FITS cube centred on (ra, dec) with north up, east left and 0.262
-    arcsec pixels; if omitted it is downloaded. Writes ``<frame>_objects.ecsv`` and
-    ``<frame>_slit_identification.png``.
+    The image is ``field`` if given, else the FITS file ``image``, else a Legacy Surveys download at (ra, dec).
+    Writes ``<frame>_objects.ecsv`` and ``<frame>_slit_identification.png``.
     """
     reduced_dir = Path(reduced_dir)
     files = sorted((reduced_dir / "spectra_1d").glob(f"{frame}_x*.fits"))
     if not files:
         raise FileNotFoundError(f"No spectra of {frame} in {reduced_dir / 'spectra_1d'}")
-    tables = []
-    for f in files:
-        t = Table.read(f)
-        t.sort("row")
-        tables.append(t)
-    track = np.array(max(tables, key=lambda t: t.meta["TRCZ"])["column"], float)
-    with fits.open(reduced_dir / "reduced_2d" / f"{frame}_skysub.fits") as h:
-        skysub, mask, sky = (h[k].data.astype(float) for k in ("SKYSUB", "MASK", "SKY"))
-    level = np.median(sky[1800:3300], axis=0)
-    lit = np.flatnonzero(level > 0.3 * np.percentile(level, 90))
-    cols, prof = slit_profile(skysub, mask, track, (int(lit[0]) + 15, int(lit[-1]) - 15))
-    path = Path(image) if image is not None else fetch_legacy_cutout(ra, dec, reduced_dir / "images", layer=layer)
-    cube = np.nan_to_num(fits.getdata(path).astype(float))
-    solution = match_slit(prof, cols, cube[1], 0.262, ra0=ra, dec0=dec)
-    if not solution.secure:
-        logger.warning(f"Slit match is ambiguous: correlation {solution.correlation:.2f}, "
-                       f"next placement {solution.runner_up:.2f}")
-    columns = [float(t["column"][len(t) // 2]) for t in tables] + list(map(float, extra_columns))
-    objects = identify_objects(solution, columns, cube, 0.262)
-    objects.meta.update(frame=frame, pa=solution.pa, offset=solution.offset, scale=solution.scale,
+    if field is None and image is not None:
+        field = load_images([image], ra=ra, dec=dec)
+    elif field is None:
+        if ra is None or dec is None:
+            raise ValueError("Give the field position, or an image")
+        field = load_legacy(fetch_legacy_cutout(ra, dec, reduced_dir / "images", layer=layer), ra, dec)
+    solution = match_frame(reduced_dir, frame, field)
+    columns = [float(fits.getval(f, "TRCX", ext=1)) for f in files] + list(map(float, extra_columns))
+    objects = identify_objects(solution, columns, field.cube, field.pixscale, field.bands, zeropoints=field.zeropoints)
+    objects.meta.update(frame=frame, image=field.source, pa=solution.pa, offset=solution.offset, scale=solution.scale,
                         direction=solution.direction, correlation=solution.correlation,
-                        runner_up=solution.runner_up, secure=solution.secure)
+                        runner_up=solution.runner_up, secure=bool(solution.secure))
     objects.write(reduced_dir / "spectra_1d" / f"{frame}_objects.ecsv", overwrite=True)
     (reduced_dir / "diagnostic_plots").mkdir(exist_ok=True)
-    plot_slit_identification(solution, objects, cube, 0.262,
-                             reduced_dir / "diagnostic_plots" / f"{frame}_slit_identification.png")
+    plot_slit_identification(solution, objects, field.cube, field.pixscale,
+                             reduced_dir / "diagnostic_plots" / f"{frame}_slit_identification.png", bands=field.bands)
     return solution, objects

@@ -69,6 +69,7 @@ Azalee Bostroem and Erin Howard, and uses its arc line lists, extinction curves 
    :caption: Additional Resources
    :hidden:
 
+   comparison
    spec_driven_development
    changelog
    troubleshooting

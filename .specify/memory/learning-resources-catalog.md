@@ -147,7 +147,7 @@ Before implementing each module, verify:
 
 ## Upstream Reference Pipelines (added 2026-12-29, constitution v1.2.0 §II)
 
-**Last upstream check**: 2026-12-29 — next check due before the next feature's `/speckit.plan`.
+**Last upstream check**: 2026-12-30 (003 research §0: PypeIt 3.0.1, pyKOSMOS 0.3.8.1, specreduce 1.9.0; no change that affects us) — next check due before the next feature's `/speckit.plan`.
 
 ### PypeIt 3.0.x (reference vocabulary and order of operations; KOSMOS not supported)
 - Release notes: https://pypeit.readthedocs.io/en/stable/whatsnew.html (read 2.0.0 → 3.0.1)
@@ -160,6 +160,7 @@ Before implementing each module, verify:
 - `pykosmos.trace(img, nbins=20, guess, window, Saxis, Waxis)` → transposes KOSMOS frames (`Waxis=0, Saxis=1`) and calls `specreduce.tracing.FitTrace(bins, peak_method='gaussian', trace_model=Spline1D())`
 - Arc templates `resources/pykosmos_reference/arctemplates/*Red2.0-low.spec`: wavelength listed per row, decreasing with row (row 0 ≈ 9027 Å) — matches KOSMOS raw frames unflipped (verified 2026-12-29)
 - User notebook `../notebooks/apo05workflow.ipynb` uses `pk.trace(..., nbins=55, Waxis=0)` and `BoxcarExtract(apwidth=10, skysep=3, skywidth=2, Waxis=0)` on `science.0025`
+- `BoxcarExtract` in 0.3.8.1: `skysep` is the distance from the trace **centre** to the centre of each sky window (its docstring says from the aperture), so the notebook's `skysep=3` puts the sky windows on the object; quoted errors omit sky noise (`sigB = 1`)
 - Use for: KOSMOS axis conventions; baseline tracer in the 002 benchmark (T040)
 
 ### Measured KOSMOS facts (data_tests/, 2025-02-01) — see 002 research §1

@@ -1,0 +1,16 @@
+# Sections added to config/kosmos_defaults.yaml. All are KOSMOS extensions unless noted.
+joint:
+  enabled: true
+  snr_thresh: 5.0          # name as PypeIt FindObjPar; list joint peaks above this z
+  mask_z: 25.0             # 002 traces above this z are masked while searching for faint ones
+  default_drift: 17.0      # px end to end, used when no bright trace gives the curve
+review:
+  enabled: true
+identify:
+  image_source: none       # none | legacy | file | directory
+  image_path: null         # for file, directory
+  ra: null                 # degrees; null = header of the science frame
+  dec: null
+  layer: ls-dr10           # legacy only
+  image_pixscale: null     # arcsec/px, only for images without WCS
+  image_zeropoint: null    # AB; null = MAGZERO/MAGZP/PHOTZP in the header, else no magnitudes

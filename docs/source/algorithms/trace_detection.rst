@@ -26,11 +26,23 @@ Sky lines are tilted and curved across the slit. The tilt is measured from the s
 the arc is the fallback. The sky is then one b-spline in tilt-corrected row, using every column that is not masked, plus
 a per-column illumination term (single frames only). This samples the sky-line profile much more finely than single rows do.
 
-.. warning::
+.. _straight_traces:
 
-   The illumination term also absorbs a source that stays in the same columns. In synthetic single frames, traces drifting
-   less than about 3 pixels from end to end were missed even at S/N\ :sub:`opt` = 30. KOSMOS traces measured so far drift by
-   10--19 pixels. If yours are straight, set ``skysub.illum_columns: false``; expect more false candidates.
+Straight traces
+===============
+
+The illumination term is needed because KOSMOS has fixed structure along detector columns; without it, the significance of
+real sources falls by about a factor of four. It also absorbs a source that stays in its columns. Sources are
+told apart from column structure by their drift, 8--21 pixels from end to end for the objects measured so far.
+
+In single frames, a source drifting less than about 3 pixels can be absorbed completely, and a faint one
+(S/N\ :sub:`opt` = 8) partly up to about 6. The pipeline therefore searches again with the term put back. Anything found only
+there is logged as a *possible straight trace* and listed in the metadata of the candidate table
+(``straight_candidates``). It is not extracted, because one frame cannot show whether it is real: check it in another exposure
+or an image. To extract it, set ``skysub.illum_columns: false`` and add its position to ``findobj.manual``.
+
+PypeIt and pyKOSMOS have no such term. PypeIt uses a low-order polynomial across the slit and takes illumination
+from flats; pyKOSMOS takes the sky from windows beside the trace. A twilight or sky flat would make the term unnecessary here too.
 
 Detection
 =========
@@ -44,12 +56,51 @@ Do not add much wider kernels without testing: a 20-pixel kernel merged two sour
 A second channel searches for isolated emission-line blobs without continuum. On single frames most of its
 detections are sky residuals; they are listed in the candidate table but not extracted.
 
-Which traces are extracted
+.. _joint_search:
+
+Joint search for faint sources
+==============================
+
+The illumination term also weakens faint sources that do drift. On single frames a second search therefore keeps the column
+structure in the data and treats it as noise (:func:`pykosmospp.extraction.joint_search.joint_search`):
+
+1. The frame is sky-subtracted without the illumination term. Rows are averaged into 64 channels: 32 blocks, each split into
+   bright-sky and dark-sky rows.
+2. The covariance between channels is diagonalised, and the noise power of each eigenmode is measured along the slit.
+   Structure that repeats along a column therefore counts as noise with the strength it has in this frame.
+3. A matched filter looks for sources on :math:`x(y) = x_0 + a\,C(y) + b\,u^2`, where *C* is the curve of the brightest trace
+   and *u* runs from −1 to 1 along the detector. Several widths and spectral slopes are tried.
+4. What is found is masked, the noise is measured again, and the search is repeated.
+
+Traces of the main search above ``joint.mask_z`` are masked and not searched.
+
+The same filter also finds *negative* peaks. They cannot be sources, so their number shows how many positive ones to
+distrust. The two test frames have 11 and 7 above 5σ; some lie at defective columns.
+
+A joint-search candidate is never extracted automatically.
+
+.. _review:
+
+Which candidates are real?
 ==========================
 
-Positive continuum traces with *z* of at least ``extraction.min_z`` (15), plus any in ``findobj.manual``. All others stay
-in ``reduced_2d/<frame>_candidates.ecsv``. **Look at this table**: in one frame, a faint source and a systematic residual can
-have the same *z*. Only independent exposures separate them (:ref:`faint_neighbours`).
+The list is meant to be **complete, not pure**: a false candidate costs a look, a missed source is lost. You decide.
+
+1. Reduce the frame, and open ``review/<frame>_review.html``. Each candidate has a strip of the 2D frame that follows
+   its own track, both significances, and warnings, for example *beside a negative peak*. If you chose an image
+   (:ref:`image_sources`), the page also shows the sky at that position. A real source is a horizontal line along most of the
+   strip.
+2. Mark candidates *real*, *not real* or *unsure*, press **Save decisions**, and move the file into ``review/``, or pass it to
+   ``kosmos-reduce review --decisions``.
+3. Reduce the frame again. *Real* candidates are extracted, *not real* ones are dropped, and the decision is written to the
+   products.
+
+The page is one file without network access, so it can be sent to a collaborator. The decisions file has the columns
+``column``, ``decision`` and ``note``; a decision applies to the candidate within 6 pixels of that column.
+
+Without decisions, positive continuum traces of the main search with *z* of at least ``extraction.min_z`` (15) are extracted,
+plus any in ``findobj.manual``. In one frame, a faint source and a residual can have the same *z*: compare exposures too
+(:ref:`faint_neighbours`).
 
 Dithered pairs
 ==============
@@ -63,4 +114,5 @@ How it is tested
 
 ``kosmos-reduce injection-test`` adds artificial sources to synthetic or real frames and reports completeness, false
 positives and position errors. The single-frame limit on real data is several times worse than on synthetic
-frames, because additive column structure in the detector looks like faint continuum.
+frames, because additive column structure in the detector looks like faint continuum. :ref:`comparison` gives the detection
+rates on real frames.
