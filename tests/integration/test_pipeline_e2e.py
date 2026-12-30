@@ -51,7 +51,6 @@ def output_dir():
     shutil.rmtree(temp_dir)
 
 
-@pytest.mark.skip(reason="Issue #21: File discovery not working with test fixtures. See KNOWN_ISSUES.md")
 def test_pipeline_discovers_files(test_dataset):
     """Test that pipeline can discover FITS files."""
     frames = discover_fits_files(test_data_dir)
@@ -60,7 +59,6 @@ def test_pipeline_discovers_files(test_dataset):
     assert all(f.suffix == '.fits' for f in frames), "All files should be FITS"
 
 
-@pytest.mark.skip(reason="Issue #22: End-to-end pipeline blocked by upstream issues. See KNOWN_ISSUES.md")
 def test_pipeline_end_to_end(test_dataset):
     """
     Test complete pipeline execution.
@@ -121,8 +119,6 @@ def test_pipeline_end_to_end(test_dataset):
         assert 'wavelength' in reduced_data.diagnostic_plots, "Should have wavelength plot"
 
 
-@pytest.mark.skip(reason="Issue #23: Output validation blocked by pipeline issues. See KNOWN_ISSUES.md")
-@pytest.mark.skip(reason="Issue #23: Output validation blocked by pipeline issues. See KNOWN_ISSUES.md")
 def test_output_files_created(test_dataset):
     """Test that all expected output files are created."""
     pipeline = PipelineRunner(
@@ -148,7 +144,6 @@ def test_output_files_created(test_dataset):
     assert len(plot_files) > 0, "Should create diagnostic plots"
 
 
-@pytest.mark.skip(reason="Issue #24: Quality validation blocked by pipeline issues. See KNOWN_ISSUES.md")
 def test_quality_thresholds(test_dataset):
     """
     Test that quality metrics meet expected thresholds.
@@ -173,7 +168,6 @@ def test_quality_thresholds(test_dataset):
         assert metrics.overall_grade in ['A', 'B', 'C', 'D', 'F'], "Grade should be A-F"
 
 
-@pytest.mark.skip(reason="Issue #25: Wavelength accuracy test blocked by pipeline issues. See KNOWN_ISSUES.md")
 def test_wavelength_calibration_accuracy(test_data_dir, output_dir):
     """Test wavelength calibration accuracy."""
     pipeline = PipelineRunner(
@@ -194,7 +188,6 @@ def test_wavelength_calibration_accuracy(test_data_dir, output_dir):
                 assert rms < 1.0, f"Wavelength RMS should be <1.0 Å, got {rms}"
 
 
-@pytest.mark.skip(reason="Issue #26: Cosmic ray integration test blocked. See KNOWN_ISSUES.md")
 def test_cosmic_ray_detection(test_dataset):
     """Test that cosmic rays are detected and flagged."""
     pipeline = PipelineRunner(
@@ -215,7 +208,6 @@ def test_cosmic_ray_detection(test_dataset):
         assert 0 < cr_fraction < 0.05, f"Cosmic ray fraction should be small, got {cr_fraction}"
 
 
-@pytest.mark.skip(reason="Issue #27: Performance test blocked by pipeline issues. See KNOWN_ISSUES.md")
 def test_pipeline_performance(test_data_dir, output_dir):
     """
     Test pipeline execution time.
@@ -262,7 +254,6 @@ def test_error_handling_missing_calibrations(output_dir):
         shutil.rmtree(temp_dir)
 
 
-@pytest.mark.skip(reason="Issue #28: Multiple traces test blocked by pipeline issues. See KNOWN_ISSUES.md")
 def test_multiple_traces(test_dataset):
     """Test handling of multiple spectral traces in single frame."""
     # Generate science frame with 2 traces

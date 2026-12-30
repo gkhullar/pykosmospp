@@ -1,0 +1,100 @@
+"""
+KOSMOS detector conventions (constitution v1.2.0, Principle IV).
+
+Single source of truth for array orientation used by every 002 module.
+
+* Arrays are indexed ``data[row, col]``.
+* Rows are the SPECTRAL (dispersion) axis: FITS NAXIS2, 4096 px. Dispersion is
+  always vertical ("up-down").
+* Columns are the SPATIAL axis along the slit: FITS NAXIS1, 2148 px.
+* Wavelength DECREASES with increasing row index. Measured 2026-12-29 on
+  data_tests/arcs (red disperser, SLIT='2.0-low'): row 0 ~ 9030 A,
+  row 4095 ~ 4950 A, ~ -1.03 A/px; confirmed with night-sky lines.
+* A trace is the column position as a function of row, ``x_trace(row)``.
+* The illuminated slit range is measured from a flat, never hard-coded.
+"""
+
+from dataclasses import dataclass
+
+import numpy as np
+
+SPECTRAL_AXIS = 0
+SPATIAL_AXIS = 1
+WAVELENGTH_DECREASES_WITH_ROW = True
+KOSMOS_SHAPE = (4096, 2148)
+KOSMOS_PLATE_SCALE = 0.259  # arcsec / px along the slit (measured against Legacy Surveys images, 2026-12-29)
+KOSMOS_GAIN = 1.4          # e- / ADU
+KOSMOS_READNOISE = 3.7     # e-
+
+
+@dataclass
+class SlitGeometry:
+    """Illuminated long-slit region on the detector.
+
+    Attributes
+    ----------
+    col_min, col_max : int
+        First and last illuminated columns (inclusive, 0-based).
+    n_rows, n_cols : int
+        Frame shape (rows = spectral, cols = spatial).
+    plate_scale : float
+        Arcsec per pixel along the slit.
+    """
+
+    col_min: int
+    col_max: int
+    n_rows: int
+    n_cols: int
+    plate_scale: float = KOSMOS_PLATE_SCALE
+
+    @property
+    def shape(self):
+        return (self.n_rows, self.n_cols)
+
+    @property
+    def length(self) -> int:
+        """Illuminated slit length in pixels."""
+        return self.col_max - self.col_min + 1
+
+    @property
+    def center(self) -> float:
+        return 0.5 * (self.col_min + self.col_max)
+
+    @classmethod
+    def full(cls, shape) -> "SlitGeometry":
+        """Whole frame treated as illuminated (synthetic tests)."""
+        n_rows, n_cols = shape
+        return cls(0, n_cols - 1, n_rows, n_cols)
+
+    @classmethod
+    def from_flat(cls, flat: np.ndarray, frac: float = 0.5,
+                  row_frac: tuple = (0.25, 0.75)) -> "SlitGeometry":
+        """Measure the illuminated slit from a flat field.
+
+        The spatial profile is the median over the central rows; illuminated
+        columns are those above ``frac`` x the 95th percentile of the profile.
+        The largest contiguous run is returned.
+        """
+        flat = np.asarray(flat, dtype=float)
+        n_rows, n_cols = flat.shape
+        r0, r1 = int(row_frac[0] * n_rows), int(row_frac[1] * n_rows)
+        prof = np.nanmedian(flat[r0:r1], axis=0)
+        good = prof > frac * np.nanpercentile(prof, 95)
+        if not good.any():
+            raise ValueError("No illuminated columns found in flat")
+        # largest contiguous run of True
+        edges = np.diff(np.concatenate([[0], good.astype(int), [0]]))
+        starts = np.where(edges == 1)[0]
+        stops = np.where(edges == -1)[0] - 1
+        k = int(np.argmax(stops - starts))
+        return cls(int(starts[k]), int(stops[k]), n_rows, n_cols)
+
+    def slit_mask(self) -> np.ndarray:
+        """Boolean mask, True outside the illuminated slit."""
+        m = np.ones(self.shape, dtype=bool)
+        m[:, self.col_min:self.col_max + 1] = False
+        return m
+
+    def to_dict(self) -> dict:
+        return dict(col_min=self.col_min, col_max=self.col_max, n_rows=self.n_rows,
+                    n_cols=self.n_cols, plate_scale=self.plate_scale)

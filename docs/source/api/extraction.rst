@@ -1,44 +1,84 @@
 .. _api_extraction:
 
-=================
-Extraction Module
-=================
+==========
+Extraction
+==========
 
-The extraction module handles trace detection, sky estimation, and spectral extraction.
+Object finding, sky subtraction and extraction.
 
-.. automodule:: pykosmospp.extraction
+Object-finding loop
+===================
+
+.. automodule:: pykosmospp.extraction.findobj_loop
    :members:
-   :undoc-members:
    :show-inheritance:
 
-Trace Submodule
-===============
+Detection
+=========
 
-.. automodule:: pykosmospp.extraction.trace
+.. automodule:: pykosmospp.extraction.findobj
    :members:
-   :undoc-members:
    :show-inheritance:
 
-Profile Submodule
-=================
+Types and settings
+==================
 
-.. automodule:: pykosmospp.extraction.profile
+.. automodule:: pykosmospp.extraction.findobj_types
    :members:
-   :undoc-members:
    :show-inheritance:
 
-Sky Submodule
+Sky model
+=========
+
+.. automodule:: pykosmospp.extraction.skymodel
+   :members:
+   :show-inheritance:
+
+Trace fitting
 =============
 
-.. automodule:: pykosmospp.extraction.sky
+.. automodule:: pykosmospp.extraction.tracefit
    :members:
-   :undoc-members:
    :show-inheritance:
 
-Extract Submodule
-=================
+Object spectra
+==============
+
+.. automodule:: pykosmospp.extraction.object_spectra
+   :members:
+   :show-inheritance:
+
+Close neighbours and coaddition
+===============================
+
+.. automodule:: pykosmospp.extraction.deblend
+   :members:
+   :show-inheritance:
+
+Optimal extraction
+==================
 
 .. automodule:: pykosmospp.extraction.extract
    :members:
-   :undoc-members:
+   :show-inheritance:
+
+Spatial profile
+===============
+
+.. automodule:: pykosmospp.extraction.profile
+   :members:
+   :show-inheritance:
+
+Row-by-row sky (v0.2)
+=====================
+
+.. automodule:: pykosmospp.extraction.sky
+   :members:
+   :show-inheritance:
+
+Trace detection (v0.2, deprecated)
+==================================
+
+.. automodule:: pykosmospp.extraction.trace
+   :members:
    :show-inheritance:

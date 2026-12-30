@@ -5,6 +5,30 @@ All notable changes to the pyKOSMOS Spectral Reduction Pipeline will be document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - in development
+
+### Added
+- Detector calibration with per-amplifier overscan, off-slit pedestal and saturated-flat handling (`src/calibration/detector.py`)
+- Object finding and sky subtraction in one loop, with a matched-filter bank, b-spline sky and tilt from sky lines (feature 002)
+- Injection-recovery harness: `kosmos-reduce injection-test`
+- Per-trace wavelength solution corrected with night-sky lines (`src/wavelength/arc.py`)
+- `kosmos-reduce identify`: match the slit to Legacy Surveys images (`src/quality/slit_identify.py`)
+- Joint extraction of close neighbours and coaddition of exposures (`src/extraction/deblend.py`)
+- `--science` option; all sub-packages are now installed; arc-lamp templates are now in the repository
+
+### Changed
+- `PipelineRunner.run()` returns `FrameResult` objects; new output layout; quality grades and YAML reports are no longer written
+- Cosmic rays: astroscrappy (L.A.Cosmic) replaces the previous implementation
+- Default `find_fwhm` is [3, 5, 8, 12] px
+
+### Fixed
+- Gain 1.4 -> 0.6 e-/ADU, read noise 3.7 -> 6.3 e-, spatial scale 0.29 -> 0.259 arcsec/px: earlier errors were too small
+- Bias level counted as photon noise; extraction weights not those of Horne (1986)
+- `kosmos-reduce calibrate` could not be started
+
+### Known limits
+- Tested on two exposures of one night, low-resolution red setup only; see `KNOWN_ISSUES.md`
+
 ## [0.2.1] - 2025-12-22
 
 ### Fixed - Critical Test Suite Issues

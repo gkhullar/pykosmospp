@@ -17,7 +17,8 @@ def fit_spatial_profile(data_2d: np.ndarray,
                        aperture_width: int = 10,
                        profile_type: str = 'gaussian',
                        chi_sq_threshold: float = 10.0,
-                       continuum_fraction: float = 0.5):
+                       continuum_fraction: float = 0.5,
+                       mask: Optional[np.ndarray] = None):
     """
     Fit spatial profile to trace for optimal extraction.
     
@@ -41,6 +42,8 @@ def fit_spatial_profile(data_2d: np.ndarray,
         Chi-squared threshold for fallback to empirical (default: 10.0)
     continuum_fraction : float, optional
         Fraction of spectral pixels to use (lowest gradient = continuum)
+    mask : np.ndarray, optional
+        True = bad pixel, excluded from the stack
         
     Returns
     -------
@@ -60,45 +63,31 @@ def fit_spatial_profile(data_2d: np.ndarray,
     n_continuum = int(continuum_fraction * ny_spectral)
     continuum_indices = np.argsort(gradient_median)[:n_continuum]
     
-    # Extract spatial profiles at continuum wavelengths
+    # Stack rows about the sub-pixel trace centre: each pixel goes to the
+    # nearest whole-pixel offset bins by linear interpolation.
     aperture_half = aperture_width // 2
-    profiles = []
-    weights = []
-    
+    spatial_pixels = np.arange(-aperture_half, aperture_half + 1)
+    columns = np.arange(nx_spatial)
+    good = np.isfinite(data_2d) & np.isfinite(variance_2d) & (variance_2d > 0)
+    if mask is not None:
+        good &= ~mask
+    stacked_profile = np.zeros(spatial_pixels.size)
+    stacked_weights = np.zeros(spatial_pixels.size)
     for y_idx in continuum_indices:
-        # Get trace center (X position) at this spectral/Y pixel
-        x_center = int(trace.spatial_positions[y_idx])
-        
-        # Extract aperture in spatial/X direction
-        x_start = max(0, x_center - aperture_half)
-        x_end = min(nx_spatial, x_center + aperture_half + 1)
-        
-        profile = data_2d[y_idx, x_start:x_end]  # Extract along X at fixed Y
-        variance = variance_2d[y_idx, x_start:x_end]
-        
-        # Weight by inverse variance
-        weight = 1.0 / np.sqrt(variance + 1e-10)
-        
-        profiles.append(profile)
-        weights.append(weight)
-    
-    # Stack and collapse profiles
-    max_len = max(len(p) for p in profiles)
-    stacked_profile = np.zeros(max_len)
-    stacked_weights = np.zeros(max_len)
-    
-    for profile, weight in zip(profiles, weights):
-        pad_start = (max_len - len(profile)) // 2
-        stacked_profile[pad_start:pad_start+len(profile)] += profile * weight
-        stacked_weights[pad_start:pad_start+len(profile)] += weight
-    
-    # Normalize
+        g = good[y_idx]
+        if g.sum() < 2:
+            continue
+        x = trace.spatial_positions[y_idx] + spatial_pixels
+        inside = (x >= 0) & (x <= nx_spatial - 1)
+        near = np.clip(np.rint(x).astype(int), 0, nx_spatial - 1)
+        inside &= g[near]
+        w = np.where(inside, 1.0 / (variance_2d[y_idx, near] + 1e-10), 0.0)
+        stacked_profile += w * np.interp(x, columns[g], data_2d[y_idx, g])
+        stacked_weights += w
     valid = stacked_weights > 0
     stacked_profile[valid] /= stacked_weights[valid]
-    
-    # Spatial pixel positions relative to center
-    spatial_pixels = np.arange(max_len) - max_len // 2
-    
+    stacked_weights = np.sqrt(np.maximum(stacked_weights, 1e-30))   # 1/sigma of the stack
+
     # Fit profile
     if profile_type == 'gaussian':
         profile_func, params, chi_sq = _fit_gaussian_profile(
@@ -124,7 +113,10 @@ def fit_spatial_profile(data_2d: np.ndarray,
         profile_func = lambda x: np.interp(x, spatial_pixels, stacked_profile,
                                           left=0, right=0)
         profile_type = 'empirical'
-        params = {'center': 0, 'width': aperture_width / 2.355, 'amplitude': stacked_profile.max()}
+        above = np.interp(np.linspace(spatial_pixels[0], spatial_pixels[-1], 1001), spatial_pixels,
+                          stacked_profile) >= 0.5 * stacked_profile.max()
+        width = above.mean() * (spatial_pixels[-1] - spatial_pixels[0])
+        params = {'center': 0, 'width': width, 'amplitude': stacked_profile.max()}
     
     # Create SpatialProfile object
     spatial_profile = SpatialProfile(

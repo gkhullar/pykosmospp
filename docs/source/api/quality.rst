@@ -1,36 +1,42 @@
 .. _api_quality:
 
-==============
-Quality Module
-==============
+==========================
+Quality and Identification
+==========================
 
-The quality module handles validation, metrics computation, and diagnostic plotting.
+Figures, slit identification and metrics.
 
-.. automodule:: pykosmospp.quality
+Slit identification
+===================
+
+.. automodule:: pykosmospp.quality.slit_identify
    :members:
-   :undoc-members:
    :show-inheritance:
 
-Validate Submodule
-==================
+Figures
+=======
 
-.. automodule:: pykosmospp.quality.validate
+.. automodule:: pykosmospp.quality.spectrum_plots
    :members:
-   :undoc-members:
    :show-inheritance:
 
-Metrics Submodule
-=================
+Metrics (v0.2)
+==============
 
 .. automodule:: pykosmospp.quality.metrics
    :members:
-   :undoc-members:
    :show-inheritance:
 
-Plots Submodule
-===============
+Validation (v0.2)
+=================
+
+.. automodule:: pykosmospp.quality.validate
+   :members:
+   :show-inheritance:
+
+Plots (v0.2)
+============
 
 .. automodule:: pykosmospp.quality.plots
    :members:
-   :undoc-members:
    :show-inheritance:

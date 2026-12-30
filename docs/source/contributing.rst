@@ -501,7 +501,7 @@ Use this template:
     **Environment:**
     - OS: macOS 13.2
     - Python: 3.10.8
-    - pykosmospp: 0.1.0
+    - pykosmospp: 0.3.0
     
     **Error Message:**
     ```

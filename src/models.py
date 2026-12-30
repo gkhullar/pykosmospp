@@ -572,36 +572,79 @@ class Trace:
     """
     Spectral trace with position, profile, and wavelength solution.
     
-    Per data-model.md §10: Spatial position as function of spectral pixel,
-    fitted spatial profile, wavelength solution, SNR estimate.
+    Per 001 data-model.md §10, extended by 002 data-model.md §5.
+
+    Axis convention (constitution IV): ``spatial_positions[i]`` is the COLUMN
+    (spatial, along-slit) position of the trace at ROW ``spectral_pixels[i]``
+    (rows are the spectral axis; wavelength decreases with row on KOSMOS).
     """
-    
+
     def __init__(self, trace_id: int,
                  spatial_positions: np.ndarray,
                  spectral_pixels: np.ndarray,
                  snr_estimate: float,
                  spatial_profile: Optional['SpatialProfile'] = None,
                  wavelength_solution: Optional['WavelengthSolution'] = None,
-                 user_selected: bool = False):
+                 user_selected: bool = False,
+                 sign: int = 1,
+                 status: str = "CONFIRMED",
+                 trace_method: str = "direct",
+                 legendre_coeffs: Optional[np.ndarray] = None,
+                 legendre_domain: Optional[Tuple[float, float]] = None,
+                 rms: float = float("nan"),
+                 n_blocks_used: int = 0,
+                 reference_trace_id: Optional[int] = None,
+                 offset: float = 0.0,
+                 fwhm: float = float("nan"),
+                 channel: str = "continuum",
+                 row_window: Optional[Tuple[int, int]] = None,
+                 candidate_id: Optional[int] = None,
+                 flags: Optional[list] = None):
         """
         Initialize trace.
-        
+
         Parameters
         ----------
         trace_id : int
             Unique trace identifier
         spatial_positions : np.ndarray
-            Spatial (Y) position at each spectral pixel
+            Column (spatial) position at each row
         spectral_pixels : np.ndarray
-            Spectral (X) pixel array
+            Row (spectral) pixel indices
         snr_estimate : float
-            Estimated median SNR
+            Detection significance z (002) or estimated SNR (001)
         spatial_profile : SpatialProfile, optional
             Fitted spatial profile
         wavelength_solution : WavelengthSolution, optional
             Wavelength calibration
         user_selected : bool
             Whether user manually selected this trace
+        sign : int
+            +1 for positive traces, -1 for the negative (B) trace in A-B frames
+        status : str
+            CONFIRMED / CANDIDATE / MANUAL
+        trace_method : str
+            direct / std_crutch / bright_crutch / slit_parallel / manual
+        legendre_coeffs, legendre_domain
+            Legendre fit of column vs row (numpy.polynomial.legendre convention)
+        rms : float
+            Weighted RMS of block centroids about the fit (px)
+        n_blocks_used : int
+            Spectral blocks used in the trace fit
+        reference_trace_id : int, optional
+            Trace whose shape was borrowed (crutch)
+        offset : float
+            Crutch offset (px)
+        fwhm : float
+            Spatial FWHM (px)
+        channel : str
+            "continuum" or "line"
+        row_window : tuple, optional
+            Spectral row window for line-channel sources
+        candidate_id : int, optional
+            Link to the DetectionCandidate
+        flags : list, optional
+            Quality flags
         """
         self.trace_id = trace_id
         self.spatial_positions = spatial_positions
@@ -610,9 +653,35 @@ class Trace:
         self.spatial_profile = spatial_profile
         self.wavelength_solution = wavelength_solution
         self.user_selected = user_selected
+        self.sign = sign
+        self.status = status
+        self.trace_method = trace_method
+        self.legendre_coeffs = legendre_coeffs
+        self.legendre_domain = legendre_domain
+        self.rms = rms
+        self.n_blocks_used = n_blocks_used
+        self.reference_trace_id = reference_trace_id
+        self.offset = offset
+        self.fwhm = fwhm
+        self.channel = channel
+        self.row_window = row_window
+        self.candidate_id = candidate_id
+        self.flags = list(flags) if flags else []
+
+    def x_at(self, rows) -> np.ndarray:
+        """Column position of the trace at the given row(s)."""
+        rows = np.asarray(rows, dtype=float)
+        if self.legendre_coeffs is not None and self.legendre_domain is not None:
+            from numpy.polynomial import legendre as L
+            lo, hi = self.legendre_domain
+            u = 2.0 * (rows - lo) / (hi - lo) - 1.0
+            return L.legval(u, self.legendre_coeffs)
+        return np.interp(rows, np.asarray(self.spectral_pixels, dtype=float),
+                         np.asarray(self.spatial_positions, dtype=float))
         
     def fit_profile(self, data_2d: np.ndarray, variance_2d: np.ndarray,
-                   aperture_width: int = 10) -> 'SpatialProfile':
+                   aperture_width: int = 10,
+                   mask: Optional[np.ndarray] = None) -> 'SpatialProfile':
         """
         Fit spatial profile to trace.
         
@@ -624,6 +693,8 @@ class Trace:
             2D variance map
         aperture_width : int
             Width for profile extraction
+        mask : np.ndarray, optional
+            True = bad pixel
             
         Returns
         -------
@@ -636,7 +707,8 @@ class Trace:
             data_2d,
             variance_2d,
             self,
-            aperture_width=aperture_width
+            aperture_width=aperture_width,
+            mask=mask
         )
         return self.spatial_profile
     

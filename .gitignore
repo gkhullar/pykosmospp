@@ -26,6 +26,8 @@ wheels/
 *.manifest
 *.spec
 
+!resources/pykosmos_reference/arctemplates/*.spec
+
 # Unit test / coverage reports
 htmlcov/
 .tox/

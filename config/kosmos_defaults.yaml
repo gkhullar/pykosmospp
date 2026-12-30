@@ -7,23 +7,25 @@
 # ----------------------------------------------------------------------------
 detector:
   # CCD gain in electrons per ADU
-  # Source: KOSMOS instrument manual
-  gain: 1.4  # e-/ADU
+  # Measured 2026-12-29 by photon transfer on flat.0026/0029 (0.60-0.61 below 70 kADU,
+  # both amplifiers). The previous value, 1.4, underestimated the noise by ~1.5x.
+  gain: 0.6  # e-/ADU
   unit_gain: "electron / adu"
 
   # Read noise in electrons (RMS)
-  # Source: KOSMOS instrument manual
-  readnoise: 3.7  # e-
+  # Measured 2026-12-29 from bias pairs: 10.5 ADU x 0.6 (previously 3.7)
+  readnoise: 6.3  # e-
   unit_readnoise: "electron"
 
-  # Saturation level in ADU (90% of 16-bit max = 65535)
-  # Provides safety margin for non-linear regime
-  saturate: 58982  # ADU
+  # Raw saturation level. The ADC is 18-bit (max 262143), not 16-bit.
+  saturate: 255000  # ADU
+  # Bias-subtracted flats lose their photon noise above ~235 kADU (non-linear)
+  flat_saturate: 235000  # ADU
   unit_saturate: "adu"
 
   # Spatial pixel scale in arcseconds per pixel
-  # Source: KOSMOS slit scale (0.29"/pixel)
-  pixel_scale: 0.29  # arcsec/pixel
+  # Measured 2026-12-29 by matching the slit profile to Legacy Surveys images (previously 0.29)
+  pixel_scale: 0.259  # arcsec/pixel
   unit_pixel_scale: "arcsecond / pixel"
 
   # Detector dimensions (pixels)
@@ -55,20 +57,60 @@ calibration:
   # Cosmic ray detection
   cosmic_rays:
     enabled: true
-    sigma_clip: 5.0
-    contrast: 3.0
-    max_iterations: 5
+    sigma_clip: 4.5
+    contrast: 5.0       # L.A.Cosmic objlim
+    max_iterations: 4
 
 # ----------------------------------------------------------------------------
 # Trace Detection
 # ----------------------------------------------------------------------------
-trace_detection:
-  min_snr: 3.0
-  expected_fwhm: 5.0
-  max_traces: 10
-  kernel_sigma: 2.1  # pixels (for FWHM=5)
-  min_separation: 20
-  prominence: 0.5
+# DEPRECATED 001 keys (accepted as aliases with a DeprecationWarning; use the 002 sections below):
+# trace_detection:
+#   min_snr: 3.0        -> findobj.snr_thresh
+#   expected_fwhm: 5.0  -> findobj.find_fwhm
+#   max_traces: 10      -> findobj.maxnumber_sci
+
+# ----------------------------------------------------------------------------
+# 002 Object finding (specs/002-faint-trace-detection/contracts/findobj-config.yaml)
+# Names follow PypeIt 3.0 FindObjPar / SkySubPar; KOSMOS extensions documented there.
+# Order: preliminary sky -> detect -> mask -> masked sky -> detect (iterate) -> confirm -> trace
+# ----------------------------------------------------------------------------
+findobj:
+  detection_mode: bank        # bank | pypeit (default set by benchmark 002/T040)
+  snr_thresh: 5.0             # PypeIt default 10
+  candidate_thresh: 3.5
+  find_fwhm: [3.0, 5.0, 8.0, 12.0]
+  find_trim_edge: [5, 5]
+  find_min_max: null
+  maxnumber_sci: 10
+  find_negative: null         # auto: True in A/B mode
+  skip_second_find: false
+  max_find_iter: 3
+  max_drift: 20.0             # end-to-end px
+  highpass_window: 301
+  line_search: true
+  line_snr_thresh: 6.0
+  manual: []                  # "spat:spec:fwhm" (PypeIt syntax)
+trace:
+  trace_npoly: 5
+  trace_maxdev: 2.0
+  trace_maxshift: 1.0
+  trace_min_max: null
+  use_std_trace: true
+  std_trace_file: null
+skysub:
+  bspline_spacing: 0.3        # PypeIt 0.6; 0.3 for flat-topped wide-slit KOSMOS sky lines
+  sky_sigrej: 3.0
+  no_poly: false
+  illum_columns: null         # auto: True single, False A/B (research 002 §11 F12)
+  sky_sys_rows: null          # auto: tilt-model RMS (research 002 §11 F11)
+  skip_final_global: null     # auto: True A/B, False single
+tilt:
+  tilt_max_rms: 0.6           # rows; arc/sky per-point RMS on real data ~0.4-0.5
+ab:
+  pairing: auto
+  dither_offset_px: null      # null = from headers; number overrides (PypeIt shift semantics)
+  measure_without_prior: false
 
 # ----------------------------------------------------------------------------
 # Spatial Profile Fitting
@@ -90,7 +132,9 @@ spatial_profile:
 # ----------------------------------------------------------------------------
 extraction:
   method: "optimal"  # Options: optimal (Horne 1986), boxcar
-  aperture_width: 10
+  aperture_width: 24    # px, full width; optimal weights make the exact value uncritical
+  min_z: 15.0           # extract continuum detections above this z (tuned on science.0025/0028:
+                        # five objects common to both frames have z >= 17, the rest is unconfirmed)
   sky:
     enabled: true
     buffer: 30

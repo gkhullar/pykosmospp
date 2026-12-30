@@ -33,7 +33,6 @@ def temp_dir():
     shutil.rmtree(temp_dir)
 
 
-@pytest.mark.skip(reason="Issue #16-17: Calibration validation API mismatch. See KNOWN_ISSUES.md")
 class TestCalibrationValidation:
     """Test calibration validation."""
     
@@ -88,7 +87,6 @@ class TestCalibrationValidation:
         assert len(report) > 0
 
 
-@pytest.mark.skip(reason="Issue #15: Quality metrics computation API mismatch. See KNOWN_ISSUES.md")
 class TestQualityMetrics:
     """Test quality metrics computation."""
     
@@ -133,7 +131,6 @@ class TestQualityMetrics:
         assert metrics.overall_grade in ['A', 'B', 'C', 'D', 'F']
 
 
-@pytest.mark.skip(reason="Issue #18-19: Plot generation API mismatch. See KNOWN_ISSUES.md")
 class TestPlotGeneration:
     """Test diagnostic plot generation."""
     
@@ -239,7 +236,6 @@ class TestPlotGeneration:
         assert output_path.exists()
 
 
-@pytest.mark.skip(reason="Issue #20: Quality grading API mismatch. See KNOWN_ISSUES.md")
 class TestQualityGrading:
     """Test quality grading logic."""
     

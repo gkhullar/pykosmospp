@@ -58,7 +58,6 @@ def create_synthetic_spectrum_2d(ny=100, nx=2048, n_traces=2, trace_fwhm=5.0,
     return data, variance, traces_info
 
 
-@pytest.mark.skip(reason="Issue #10: Trace detection API mismatch. See KNOWN_ISSUES.md")
 class TestTraceDetection:
     """Test cross-correlation trace detection."""
     
@@ -67,7 +66,10 @@ class TestTraceDetection:
         data, variance, traces_info = create_synthetic_spectrum_2d(
             ny=100, nx=2048, n_traces=1, trace_fwhm=5.0
         )
-        
+        # Constitution IV (v1.2.0): rows = spectral, columns = spatial. The generator puts the
+        # dispersion along columns, so transpose to the KOSMOS convention.
+        data, variance = data.T.copy(), variance.T.copy()
+
         # Detect traces
         detected_traces = detect_traces_cross_correlation(
             data,
@@ -83,8 +85,8 @@ class TestTraceDetection:
         trace = detected_traces[0]
         assert isinstance(trace, Trace)
         assert trace.snr_estimate > 3.0
-        assert len(trace.spatial_positions) == data.shape[1]
-        assert len(trace.spectral_pixels) == data.shape[1]
+        assert len(trace.spatial_positions) == data.shape[0]
+        assert len(trace.spectral_pixels) == data.shape[0]
         
         # Trace should be near expected position
         expected_y = traces_info[0]['y_center']
@@ -97,6 +99,7 @@ class TestTraceDetection:
         data, variance, traces_info = create_synthetic_spectrum_2d(
             ny=150, nx=2048, n_traces=3, trace_fwhm=5.0
         )
+        data, variance = data.T.copy(), variance.T.copy()     # constitution IV convention
         
         detected_traces = detect_traces_cross_correlation(
             data,
@@ -150,7 +153,6 @@ class TestTraceDetection:
         assert len(detected_traces) == 2
 
 
-@pytest.mark.skip(reason="Issue #11: Spatial profile API mismatch. See KNOWN_ISSUES.md")
 class TestSpatialProfile:
     """Test spatial profile fitting."""
     
@@ -215,7 +217,6 @@ class TestSpatialProfile:
         assert values[1] > values[2]
 
 
-@pytest.mark.skip(reason="Issue #12: Sky subtraction API mismatch. See KNOWN_ISSUES.md")
 class TestSkySubtraction:
     """Test sky background estimation."""
     
@@ -274,7 +275,6 @@ class TestSkySubtraction:
         assert trace_region.mean() > sky_region * 2
 
 
-@pytest.mark.skip(reason="Issue #13: Optimal extraction API mismatch. See KNOWN_ISSUES.md")
 class TestOptimalExtraction:
     """Test optimal extraction (Horne 1986)."""
     
@@ -354,7 +354,6 @@ class TestOptimalExtraction:
         assert snr_aper > 0
 
 
-@pytest.mark.skip(reason="Issue #14: Spectrum2D API mismatch. See KNOWN_ISSUES.md")
 class TestSpectrum2D:
     """Test Spectrum2D class methods."""
     
@@ -393,6 +392,7 @@ class TestSpectrum2D:
         data, variance, traces_info = create_synthetic_spectrum_2d(
             ny=100, nx=500, n_traces=2
         )
+        data, variance = data.T.copy(), variance.T.copy()     # constitution IV convention
         
         # Mock source frame
         from astropy.nddata import CCDData

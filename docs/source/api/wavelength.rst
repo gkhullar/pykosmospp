@@ -1,44 +1,56 @@
 .. _api_wavelength:
 
-=================
-Wavelength Module
-=================
+==========
+Wavelength
+==========
 
-The wavelength module handles arc line detection, matching, and polynomial fitting.
+Arc and sky-line calibration.
 
-.. automodule:: pykosmospp.wavelength
+Arc solution
+============
+
+.. automodule:: pykosmospp.wavelength.arc
    :members:
-   :undoc-members:
    :show-inheritance:
 
-Identify Submodule
-==================
+Line tilt
+=========
 
-.. automodule:: pykosmospp.wavelength.identify
+.. automodule:: pykosmospp.wavelength.tilt
    :members:
-   :undoc-members:
    :show-inheritance:
 
-Match Submodule
-===============
+Templates and line lists
+========================
 
 .. automodule:: pykosmospp.wavelength.match
    :members:
-   :undoc-members:
    :show-inheritance:
 
-Fit Submodule
-=============
+Line identification (v0.2)
+==========================
+
+.. automodule:: pykosmospp.wavelength.identify
+   :members:
+   :show-inheritance:
+
+Dynamic time warping (v0.2)
+===========================
+
+.. automodule:: pykosmospp.wavelength.dtw
+   :members:
+   :show-inheritance:
+
+Polynomial fit (v0.2)
+=====================
 
 .. automodule:: pykosmospp.wavelength.fit
    :members:
-   :undoc-members:
    :show-inheritance:
 
-Apply Submodule
-===============
+Apply a solution (v0.2)
+=======================
 
 .. automodule:: pykosmospp.wavelength.apply
    :members:
-   :undoc-members:
    :show-inheritance:

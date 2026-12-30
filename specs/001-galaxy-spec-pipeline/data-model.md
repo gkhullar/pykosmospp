@@ -245,6 +245,8 @@ ObservationSet
 
 ## 10. Trace
 
+> ↪ **Extended by 002** (`specs/002-faint-trace-detection/data-model.md` §5): adds sign, status, trace_method, Legendre coefficients, RMS, crutch reference/offset, channel, row window. Axis convention (constitution IV): `spatial_positions[row]` is the **column** position at each **row** (rows = spectral axis).
+
 **Description**: Single spectral trace in 2D spectrum (e.g., one galaxy or serendipitous source).
 
 **Attributes**:
@@ -252,7 +254,7 @@ ObservationSet
 | Attribute | Type | Units | Description | Validation |
 | --------- | ---- | ----- | ----------- | ---------- |
 | `trace_id` | `int` | - | Unique identifier within Spectrum2D | > 0 |
-| `spatial_positions` | `np.ndarray` | `u.pixel` | Trace center vs. spectral pixel | Length = n_spectral_pixels |
+| `spatial_positions` | `np.ndarray` | `u.pixel` | Trace center column vs. spectral pixel (row) | Length = n_spectral_pixels (4096) |
 | `spectral_pixels` | `np.ndarray` | `u.pixel` | Spectral pixel coordinates | Length = n_spectral_pixels |
 | `snr_estimate` | `float` | - | Signal-to-noise ratio estimate | > 0 |
 | `spatial_profile` | `SpatialProfile` | - | Profile model for extraction | Required |

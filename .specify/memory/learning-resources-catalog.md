@@ -142,3 +142,25 @@ Before implementing each module, verify:
   - Linked resources to specific task IDs (T032-T035, T039-T043, T107-T108)
   
 **Next Review**: After Phase 3 (US1) completion, catalog additional notebooks if discovered during implementation.
+
+---
+
+## Upstream Reference Pipelines (added 2026-12-29, constitution v1.2.0 §II)
+
+**Last upstream check**: 2026-12-29 — next check due before the next feature's `/speckit.plan`.
+
+### PypeIt 3.0.x (reference vocabulary and order of operations; KOSMOS not supported)
+- Release notes: https://pypeit.readthedocs.io/en/stable/whatsnew.html (read 2.0.0 → 3.0.1)
+- Object finding: https://pypeit.readthedocs.io/en/stable/object_finding.html — global sky (no mask) → find → mask → global sky (masked) → find; S/N of sigma-clipped collapse, smoothed by `find_fwhm`, threshold `snr_thresh`
+- A−B: https://pypeit.readthedocs.io/en/stable/A-B_differencing.html — `comb_id`/`bkg_id`; negative traces modelled, extracted only with `return_negative`
+- Parameters: https://pypeit.readthedocs.io/en/stable/pypeit_par.html — FindObjPar, SkySubPar, ExtractionPar (defaults copied into 002 research §0)
+- Use for: 002 object finding, sky model, trace crutches; future extraction work in 001
+
+### pyKOSMOS 0.3.8.1 / specreduce 1.4.1 (installed in the `sed` conda env)
+- `pykosmos.trace(img, nbins=20, guess, window, Saxis, Waxis)` → transposes KOSMOS frames (`Waxis=0, Saxis=1`) and calls `specreduce.tracing.FitTrace(bins, peak_method='gaussian', trace_model=Spline1D())`
+- Arc templates `resources/pykosmos_reference/arctemplates/*Red2.0-low.spec`: wavelength listed per row, decreasing with row (row 0 ≈ 9027 Å) — matches KOSMOS raw frames unflipped (verified 2026-12-29)
+- User notebook `../notebooks/apo05workflow.ipynb` uses `pk.trace(..., nbins=55, Waxis=0)` and `BoxcarExtract(apwidth=10, skysep=3, skywidth=2, Waxis=0)` on `science.0025`
+- Use for: KOSMOS axis conventions; baseline tracer in the 002 benchmark (T040)
+
+### Measured KOSMOS facts (data_tests/, 2025-02-01) — see 002 research §1
+- rows = spectral (λ decreasing with row, −1.03 Å/px), columns = spatial; slit columns 446–1682; sky-line smile 10–18 rows p2p; no `NODPOS`; `science.0025/0028` same pointing

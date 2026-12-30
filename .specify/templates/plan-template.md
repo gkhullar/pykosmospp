@@ -31,7 +31,22 @@
 
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
 
-[Gates determined based on constitution file]
+[Gates determined based on constitution file] — constitution v1.2.0 minimum list:
+
+| Gate | Status | Evidence |
+|---|---|---|
+| I. Approved packages; no unjustified custom algorithms | | |
+| II. PypeIt 3.0 / pyKOSMOS vocabulary; upstream check recorded in research.md (date + versions) | | |
+| II. Determinism (fixed inputs + seeds → identical outputs) | | |
+| III. Provenance (headers, logs, parameter files) | | |
+| IV. Modular structure; KOSMOS Detector Conventions restated below and used by data-model | | |
+| V. Injection-recovery Independent Tests for detection/extraction stories; human-marked real truth scheduled | | |
+| VI. Notebooks/resources consulted and cited | | |
+| VII. No skipped/xfailed tests; enforcement in tests/conftest.py | | |
+
+### KOSMOS Detector Conventions (restate from constitution IV)
+
+[rows = spectral (wavelength decreasing with row), columns = spatial; slit range from flat; sky-line curvature; dither along slit]
 
 ## Project Structure
 

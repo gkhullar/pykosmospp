@@ -12,6 +12,8 @@ This document resolves algorithm selection, library choices, and implementation 
 
 ### 1. Faint Trace Detection Algorithms
 
+> ⛔ **SUPERSEDED (2026-12-29)** by `specs/002-faint-trace-detection/research.md` §2–§5 (decisions D1–D6). The decision below failed the injection test (research 002 §9). Kept for history.
+
 **Challenge**: Detect low surface brightness galaxy traces (SNR ~ 3-5) in presence of noise, cosmic rays, and serendipitous sources.
 
 **Options Evaluated**:
@@ -55,6 +57,8 @@ This document resolves algorithm selection, library choices, and implementation 
 ---
 
 ### 2. AB Difference Imaging (Iterative Subtraction)
+
+> ⛔ **SUPERSEDED for detection (2026-12-29)** by 002 research §6–§7 (A−B residual sky model, offset-based pairing, negative-counterpart confirmation; D7–D8). `NODPOS` does not exist in KOSMOS headers.
 
 **Challenge**: Subtract nod-dither pairs (A-B) to remove sky/background when telescope offset between exposures. Must handle spatial misalignment and flux variations.
 
@@ -128,6 +132,8 @@ AB_diff = A_minus_sky - shift(B_minus_sky, offset)
 ---
 
 ### 3. Interactive Trace Viewer (Matplotlib Patterns)
+
+> ↪ Carried into 002 User Story 5 (P3); the viewer now confirms/adjusts 002 candidates instead of picking among raw peaks.
 
 **Challenge**: Display 2D spectrum with detected traces; allow user to select/deselect traces interactively.
 

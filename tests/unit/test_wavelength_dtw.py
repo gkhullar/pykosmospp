@@ -44,7 +44,7 @@ class TestArcTemplateLoading:
             assert 6000 < waves[-1] < 8000, f"Expected blue end ~6000-7000 Å, got {waves[-1]}"
             
         except FileNotFoundError:
-            pytest.skip("Arc template file not available")
+            pytest.fail("Arc template file not available")
     
     def test_load_arc_template_all_lamps(self):
         """Test loading templates for all supported lamps."""
@@ -55,7 +55,7 @@ class TestArcTemplateLoading:
                 waves, flux = load_arc_template(lamp, grating='1.18-ctr', arm='Blue')
                 assert len(waves) > 0, f"Template for {lamp} should have data"
             except FileNotFoundError:
-                pytest.skip(f"Template for {lamp} not available")
+                pytest.fail(f"Template for {lamp} not available")
     
     def test_load_arc_template_invalid_lamp(self):
         """Test error handling for invalid lamp type."""
@@ -256,7 +256,7 @@ class TestDTWIdentification:
             print(f"DTW Physics Validation: {len(detected_pixels)} lines detected, RMS = {rms:.4f} Å (target: < 2.0 Å)")
             
         except ImportError:
-            pytest.skip("dtw-python not installed")
+            pytest.fail("dtw-python not installed")
         except Exception as e:
             pytest.fail(f"DTW identification failed: {e}")
     
@@ -309,7 +309,7 @@ class TestDTWIdentification:
             assert len(pixels) >= 10, f"Should detect at least 10 peaks, found {len(pixels)}"
             
         except ImportError:
-            pytest.skip("dtw-python not installed")
+            pytest.fail("dtw-python not installed")
 
 
 class TestDTWIntegration:
@@ -381,7 +381,7 @@ class TestDTWIntegration:
             print(f"  Polynomial order: {solution.order}")
             
         except ImportError:
-            pytest.skip("dtw-python not installed")
+            pytest.fail("dtw-python not installed")
 
 
 class TestDTWPhysicsValidation:
@@ -462,4 +462,4 @@ class TestDTWPhysicsValidation:
                 print(f"⚠ ACCEPTABLE: Within test tolerance")
             
         except ImportError:
-            pytest.skip("dtw-python not installed")
+            pytest.fail("dtw-python not installed")

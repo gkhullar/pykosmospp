@@ -1,258 +1,60 @@
 .. _algorithm_trace_detection:
 
-===========================
-Trace Detection Algorithm
-===========================
+==================================
+Object Finding and Sky Subtraction
+==================================
 
-Overview
+Finding faint traces and subtracting the sky depend on each other, so they are done together
+(:func:`pykosmospp.extraction.findobj_loop.find_objects_single`). The order follows PypeIt:
+
+1. fit a preliminary sky model;
+2. detect objects in the residual;
+3. mask them and refit the sky;
+4. detect again, and repeat until the list is stable (at most ``findobj.max_find_iter`` passes);
+5. confirm candidates and fit their traces.
+
+Geometry
 ========
 
-Spectral trace detection identifies the spatial position of stellar/galactic spectra in 2D longslit images. pyKOSMOS++ uses cross-correlation with Gaussian templates to robustly detect traces even in low signal-to-noise conditions.
+Rows are the spectral axis and columns the spatial axis. **Wavelength decreases with increasing row.** A trace is a
+column position as a function of row.
 
-Method: Cross-Correlation with Gaussian Templates
-==================================================
+Sky model
+=========
 
-Algorithm Steps
----------------
+Sky lines are tilted and curved across the slit. The tilt is measured from the sky lines of the science frame itself;
+the arc is the fallback. The sky is then one b-spline in tilt-corrected row, using every column that is not masked, plus
+a per-column illumination term. This samples the sky-line profile much more finely than single rows do.
 
-1. **Collapse 2D spectrum spatially** (median along spectral direction) to create 1D spatial profile
+Detection
+=========
 
-2. **Create Gaussian template** with expected FWHM::
+The residual is collapsed along the spectral axis in blocks and filtered with Gaussian kernels of several widths
+(``findobj.find_fwhm``: 3, 5, 8 and 12 pixels). Trial slopes allow the trace to drift by up to ``findobj.max_drift``
+pixels. The statistic *z* is the matched-filter signal-to-noise, rescaled by the measured off-source scatter.
 
-       template[y] = exp(-0.5 * ((y - center) / sigma)^2)
-   
-   where sigma = FWHM / 2.355
+Do not add much wider kernels without testing: a 20-pixel kernel merged two sources 26 pixels apart.
 
-3. **Cross-correlate** spatial profile with template using scipy.ndimage.correlate1d
+A second channel searches for isolated emission-line blobs without continuum. On single frames most of its
+detections are sky residuals; they are listed in the candidate table but not extracted.
 
-4. **Detect peaks** in correlation signal using scipy.signal.find_peaks with:
-   
-   * Height threshold: min_snr * background_noise
-   * Minimum separation: min_separation pixels
+Which traces are extracted
+==========================
 
-5. **Trace spatial position** along spectral direction:
-   
-   * For each detected peak position
-   * Fit Gaussian centroid in overlapping spectral windows
-   * Track center position vs wavelength
+Positive continuum traces with *z* of at least ``extraction.min_z`` (15), plus any in ``findobj.manual``. All others stay
+in ``reduced_2d/<frame>_candidates.ecsv``. **Look at this table**: with one frame, a faint source and a
+systematic residual can have the same *z*. Independent exposures separate them (:ref:`faint_neighbours`).
 
-Implementation
---------------
+Dithered pairs
+==============
 
-.. code-block:: python
+:func:`pykosmospp.extraction.findobj_loop.find_objects_ab` works on A−B differences and requires the
+negative counterpart. The dither offset must be supplied; it is never guessed from the data. The command-line pipeline
+reduces single frames only.
 
-    from scipy.ndimage import correlate1d
-    from scipy.signal import find_peaks
-    
-    def detect_traces_cross_correlation(
-        data: np.ndarray,
-        expected_fwhm: float = 4.0,
-        min_snr: float = 3.0,
-        min_separation: int = 20
-    ) -> List[Trace]:
-        """
-        Detect spectral traces via cross-correlation.
-        
-        Parameters
-        ----------
-        data : ndarray
-            2D calibrated spectrum (spatial x spectral)
-        expected_fwhm : float
-            Expected trace FWHM in spatial direction (pixels)
-        min_snr : float
-            Minimum signal-to-noise ratio for detection
-        min_separation : int
-            Minimum pixel separation between distinct traces
-            
-        Returns
-        -------
-        traces : List[Trace]
-            Detected trace objects with spatial positions
-        """
-        # Collapse spatial profile
-        spatial_profile = np.median(data, axis=1)
-        
-        # Create Gaussian template
-        sigma = expected_fwhm / 2.355
-        y = np.arange(len(spatial_profile))
-        template = np.exp(-0.5 * ((y - len(y)//2) / sigma)**2)
-        
-        # Cross-correlate
-        correlation = correlate1d(spatial_profile, template, mode='constant')
-        
-        # Detect peaks
-        noise = np.std(correlation)
-        height_threshold = min_snr * noise
-        peaks, properties = find_peaks(
-            correlation,
-            height=height_threshold,
-            distance=min_separation
-        )
-        
-        # Create Trace objects for each detection
-        traces = []
-        for peak in peaks:
-            trace = trace_spatial_position(data, peak, expected_fwhm)
-            traces.append(trace)
-        
-        return traces
+How it is tested
+================
 
-
-Advantages
-----------
-
-**Robust to Noise:**
-  Cross-correlation averages over multiple pixels, improving SNR compared to simple peak-finding.
-
-**Template Matching:**
-  Using expected seeing profile improves detection accuracy for extended sources.
-
-**Multi-Trace Support:**
-  Automatically detects multiple traces in multi-slit observations.
-
-
-Parameters
-==========
-
-expected_fwhm
--------------
-
-**Type:** float  
-**Default:** 4.0 pixels  
-**Range:** 2.0 - 20.0 pixels
-
-Full-width half-maximum of expected trace profile. Should match observing conditions:
-
-* Good seeing (~0.8"): FWHM ≈ 3-4 pixels
-* Average seeing (~1.5"): FWHM ≈ 5-6 pixels  
-* Poor seeing (~2.5"): FWHM ≈ 8-10 pixels
-* Extended galaxy: FWHM ≈ 10-20 pixels
-
-**How to determine:**
-
-.. code-block:: python
-
-    # Measure from spatial profile
-    import numpy as np
-    spatial_profile = np.median(data, axis=1)
-    
-    # Find FWHM by fitting Gaussian
-    from scipy.optimize import curve_fit
-    def gaussian(x, amp, center, sigma):
-        return amp * np.exp(-0.5 * ((x - center) / sigma)**2)
-    
-    popt, _ = curve_fit(gaussian, np.arange(len(spatial_profile)), spatial_profile)
-    fwhm = 2.355 * popt[2]
-    print(f"Measured FWHM: {fwhm:.2f} pixels")
-
-
-min_snr
--------
-
-**Type:** float  
-**Default:** 3.0  
-**Range:** 1.0 - 10.0
-
-Signal-to-noise threshold for detection. Lower values detect fainter traces but increase false positives.
-
-**Guidelines:**
-
-* **SNR ≥ 5:** Very reliable detections
-* **SNR ≥ 3:** Standard threshold, good balance
-* **SNR ≥ 2:** For faint extended sources (more false positives)
-* **SNR ≥ 10:** Very stringent, only brightest traces
-
-
-min_separation
---------------
-
-**Type:** int  
-**Default:** 20 pixels  
-**Range:** 5 - 100 pixels
-
-Minimum spatial separation between distinct traces. Prevents duplicate detections of the same trace.
-
-**Guidelines:**
-
-* Multi-slit: Set to ~0.8 × slit separation
-* Single object: Default (20 pixels) sufficient
-* Crowded field: Reduce to 10-15 pixels
-
-
-Trace Position Fitting
-======================
-
-After initial detection, trace positions are refined by fitting the spatial profile in spectral windows:
-
-.. code-block:: python
-
-    def trace_spatial_position(
-        data: np.ndarray,
-        initial_position: int,
-        window_width: int = 50
-    ) -> Trace:
-        """Refine trace position along spectral direction."""
-        n_spatial, n_spectral = data.shape
-        spatial_positions = []
-        spectral_pixels = []
-        
-        # Slide window along spectral direction
-        for i in range(0, n_spectral, window_width // 2):
-            window = data[:, i:i+window_width]
-            profile = np.median(window, axis=1)
-            
-            # Fit Gaussian centroid
-            center = fit_gaussian_center(profile, initial_position)
-            
-            spatial_positions.append(center)
-            spectral_pixels.append(i + window_width // 2)
-        
-        return Trace(
-            trace_id=...,
-            spatial_positions=np.array(spatial_positions),
-            spectral_pixels=np.array(spectral_pixels)
-        )
-
-
-Performance
-===========
-
-**Typical Performance:**
-
-* Detection time: 0.5-2 seconds for 2048×515 image
-* Memory usage: ~50 MB for full-resolution KOSMOS frame
-* False positive rate: <5% with default parameters
-
-**Failure Modes:**
-
-1. **No traces detected:**
-   
-   * Spectrum too faint (SNR < 2)
-   * Wrong expected_fwhm (off by factor of 2+)
-   * Incorrect calibration (flat/bias issues)
-
-2. **Multiple detections of same trace:**
-   
-   * min_separation too small
-   * Trace has brightness variations
-
-3. **Missed faint traces:**
-   
-   * min_snr too high
-   * Need spatial binning to boost SNR
-
-
-References
-==========
-
-* **pyKOSMOS** trace detection (Davenport et al. 2023)
-* **scipy.ndimage.correlate1d** documentation
-* **scipy.signal.find_peaks** for peak detection
-
-
-See Also
-========
-
-* :ref:`api_extraction` - API reference
-* :ref:`configuration` - Tuning detection parameters
-* :ref:`troubleshooting` - Common detection issues
+``kosmos-reduce injection-test`` adds artificial sources to synthetic or real frames and reports completeness, false
+positives and position errors. The single-frame limit on real data is several times worse than on synthetic
+frames, because additive column structure in the detector looks like faint continuum.

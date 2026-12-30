@@ -72,7 +72,7 @@ def cmd_calibrate(args):
         logger.info("Creating master calibrations...")
         
         # Discover frames
-        obs_set = ObservationSet.from_directory(args.input_dir)
+        obs_set = ObservationSet.from_directory(args.input_dir, {})
         
         # Check for required frames
         if len(obs_set.bias_frames) == 0:
@@ -148,20 +148,21 @@ def cmd_reduce(args):
         
         # Override config with command-line options
         if args.max_traces:
-            config['max_traces'] = args.max_traces
+            config['findobj']['maxnumber_sci'] = args.max_traces
         
         # Create pipeline runner
         runner = PipelineRunner(
             input_dir=args.input_dir,
             output_dir=args.output_dir,
             config=config,
-            mode=args.mode
+            mode=args.mode,
+            science=getattr(args, 'science', None)
         )
         
         # Validate only mode
         if args.validate_only:
             logger.info("Validation mode: checking inputs only")
-            obs_set = ObservationSet.from_directory(args.input_dir)
+            obs_set = ObservationSet.from_directory(args.input_dir, config)
             
             if not obs_set.validate_completeness():
                 logger.error("Incomplete observation set")
@@ -173,7 +174,7 @@ def cmd_reduce(args):
         # Run pipeline
         reduced_data_list = runner.run()
         
-        logger.info(f"✓ Successfully reduced {len(reduced_data_list)} spectra")
+        logger.info(f"✓ Reduced {len(reduced_data_list)} frames, {sum(len(r.spectra) for r in reduced_data_list)} spectra")
         return EXIT_SUCCESS
     
     except CriticalPipelineError as e:
@@ -199,7 +200,192 @@ def cmd_reduce(args):
         return EXIT_INVALID_INPUT
 
 
-def main():
+# ---------------------------------------------------------------------------
+# 002 injection-recovery harness (User Story 1, task T020)
+# ---------------------------------------------------------------------------
+
+DEFAULT_KNOWN_SOURCES = [(880.0, 980.0)]   # provisional zone for science.0025 until T012 truth exists
+TRUTH_DIR = Path(__file__).resolve().parent.parent / 'tests' / 'fixtures' / 'truth'
+
+
+def add_injection_test_arguments(p):
+    """Arguments of ``kosmos-reduce injection-test`` (002 contracts/python-api.md)."""
+    p.add_argument('--grid', choices=['fast', 'full'], default='fast',
+                   help='Injection grid tier (default: fast)')
+    p.add_argument('--mode', choices=['single', 'ab', 'both'], default='both',
+                   help='Frame mode(s) to run (default: both)')
+    p.add_argument('--detection-mode', choices=['pypeit', 'bank', 'both'], default='bank',
+                   help='Detector configuration (default: bank)')
+    p.add_argument('--real-frame', type=Path, default=None,
+                   help='Real KOSMOS science frame to inject into (A frame)')
+    p.add_argument('--real-frame-b', type=Path, default=None,
+                   help='Real B frame for A/B injection (with the grid dither)')
+    p.add_argument('--flat', type=Path, default=None,
+                   help='Flat field used to measure the illuminated slit of real frames '
+                        '(default: estimated from the science frame sky)')
+    p.add_argument('--bias-dir', type=Path, default=None,
+                   help='Directory of bias frames for real frames (default: per-row level '
+                        'from columns outside the slit)')
+    p.add_argument('--output', type=Path, required=True, help='Output directory')
+    p.add_argument('--seed', type=int, default=0, help='Base random seed (default: 0)')
+    p.add_argument('--verbose', action='store_true', help='Enable verbose logging')
+    p.add_argument('--log-file', type=Path, help='Log file path')
+    return p
+
+
+def _known_sources_for(frame_path):
+    """Exclusion zones from tests/fixtures/truth/<stem>.yaml, else the provisional default."""
+    import yaml
+    truth = TRUTH_DIR / (Path(frame_path).stem + '.yaml')
+    if not truth.exists():
+        return list(DEFAULT_KNOWN_SOURCES), 'provisional'
+    doc = yaml.safe_load(truth.read_text()) or {}
+    zones = [tuple(map(float, z)) for z in doc.get('exclusion_zones', [])]
+    for src in doc.get('sources', []) or []:
+        cols = src.get('columns', src.get('x', src.get('col')))
+        if isinstance(cols, dict):
+            cols = list(cols.values())
+        cols = [float(c) for c in (cols if isinstance(cols, (list, tuple)) else [cols]) if c is not None]
+        if not cols:
+            continue
+        pad = 3.0 * float(src.get('fwhm', 10.0))
+        zones.append((min(cols) - pad, max(cols) + pad))
+    return zones, str(truth)
+
+
+def _load_real(args, logger):
+    import glob
+    import numpy as np
+    from astropy.io import fits
+    from .conventions import SlitGeometry
+    from .validation.injection import load_real_frame
+
+    bias_frames = None
+    if args.bias_dir is not None:
+        bias_frames = sorted(glob.glob(str(Path(args.bias_dir) / '*.fits')))
+    if args.flat is not None:
+        flat = fits.getdata(args.flat).astype(float)
+        if bias_frames:
+            flat = flat - np.median([fits.getdata(b).astype(float) for b in bias_frames], axis=0)
+        else:
+            flat = flat - np.median(flat[:, -48:])
+        geometry = SlitGeometry.from_flat(flat)
+    else:
+        geometry = None
+    data, var, mask = load_real_frame(args.real_frame, bias_frames, geometry=geometry)
+    if geometry is None:
+        geometry = SlitGeometry.from_flat(data)
+        logger.warning('No --flat given: illuminated slit estimated from the science sky '
+                       f'(columns {geometry.col_min}-{geometry.col_max})')
+    known, origin = _known_sources_for(args.real_frame)
+    logger.info(f'Known-source exclusion zones ({origin}): {known}')
+    real = dict(data=data, variance=var, mask=mask, geometry=geometry, known_sources=known,
+                readnoise=3.7, path=str(args.real_frame), known_origin=origin)
+    if args.real_frame_b is not None:
+        db, vb, mb = load_real_frame(args.real_frame_b, bias_frames, geometry=geometry)
+        real.update(data_b=db, variance_b=vb, mask_b=mb, path_b=str(args.real_frame_b))
+    return real
+
+
+def cmd_injection_test(args):
+    """Run the injection-recovery grid (002 User Story 1) and write CSV/PNG reports."""
+    import json
+    import time
+    from .validation.recovery import GRIDS, make_detector, run_grid
+
+    logger = logging.getLogger(__name__)
+    grid = GRIDS[args.grid]
+    modes = ['single', 'ab'] if args.mode == 'both' else [args.mode]
+    det_modes = ['pypeit', 'bank'] if args.detection_mode == 'both' else [args.detection_mode]
+    if args.real_frame_b is not None and args.real_frame is None:
+        logger.error('--real-frame-b requires --real-frame')
+        return EXIT_INVALID_INPUT
+    real = _load_real(args, logger) if args.real_frame is not None else None
+    if real is not None and 'ab' in modes and real.get('data_b') is None:
+        logger.warning('A/B mode on real frames needs --real-frame-b; running single mode only')
+        modes = [m for m in modes if m != 'ab']
+        if not modes:
+            return EXIT_INVALID_INPUT
+
+    out = Path(args.output)
+    out.mkdir(parents=True, exist_ok=True)
+    summary = dict(grid=args.grid, modes=modes, seed=args.seed, real_frame=None if real is None else real['path'],
+                   real_frame_b=None if real is None else real.get('path_b'),
+                   known_sources=None if real is None else real['known_sources'], results={})
+    for dm in det_modes:
+        t0 = time.perf_counter()
+        logger.info(f'Injection grid {args.grid} | detection_mode={dm} | modes={modes}')
+        try:
+            table = run_grid(grid, make_detector(dm), tier=args.grid, seed=args.seed, modes=modes, real=real)
+        except ImportError as exc:
+            logger.error(f'Object finding is not available ({exc}); implement '
+                         'src/extraction/findobj_loop.py (002 US2) first')
+            return EXIT_INVALID_INPUT
+        sub = out / dm / ('real' if real is not None else 'synthetic')
+        table.to_csv(sub)
+        table.plot(sub / 'completeness.png')
+        summary['results'][dm] = dict(
+            output=str(sub), runtime_s=time.perf_counter() - t0,
+            completeness=table.completeness(), false_positives=table.false_positives_per_frame(),
+            meta={k: v for k, v in table.meta.items() if k != 'grid'})
+        for row in table.completeness():
+            logger.info(f"  {row['cls']:9s} {row['mode']:6s} S/N={row['snr']:5.1f}: "
+                        f"{row['k']}/{row['n']} = {row['frac']:.2f} [{row['lo68']:.2f}, {row['hi68']:.2f}]")
+        for row in table.false_positives_per_frame():
+            logger.info(f"  false positives ({row['mode']}): {row['fp_per_frame']:.3f}/frame "
+                        f"over {row['n_frames']} blank frames")
+    with open(out / 'summary.json', 'w') as fh:
+        json.dump(summary, fh, indent=2, default=str)
+    logger.info(f'Wrote {out}')
+    return EXIT_SUCCESS
+
+
+def add_calibrate_arguments(p):
+    """Arguments of ``kosmos-reduce calibrate``."""
+    p.add_argument('input_dir', type=Path, help='Input directory containing raw FITS files')
+    p.add_argument('--output-dir', type=Path, default=Path('./calibrations'),
+                   help='Output directory (default: ./calibrations)')
+    p.add_argument('--verbose', action='store_true', help='Enable verbose logging')
+    p.add_argument('--log-file', type=Path, help='Log file path')
+    return p
+
+
+def add_identify_arguments(p):
+    """Arguments of ``kosmos-reduce identify``."""
+    p.add_argument('reduced_dir', type=Path, help='Output directory of a previous reduction')
+    p.add_argument('--frame', required=True, metavar='STEM', help='Science frame, e.g. science.0025')
+    p.add_argument('--ra', type=float, required=True, help='Approximate field centre, degrees')
+    p.add_argument('--dec', type=float, required=True, help='Approximate field centre, degrees')
+    p.add_argument('--image', type=Path, default=None,
+                   help='Local griz FITS cube centred on --ra/--dec (0.262 arcsec pixels, north up); '
+                        'default: download from Legacy Surveys')
+    p.add_argument('--layer', default='ls-dr10', help='Legacy Surveys layer (default: ls-dr10)')
+    p.add_argument('--extra-column', type=float, action='append', default=[], metavar='COLUMN',
+                   help='Also mark this detector column (repeatable)')
+    p.add_argument('--verbose', action='store_true', help='Enable verbose logging')
+    p.add_argument('--log-file', type=Path, help='Log file path')
+    return p
+
+
+def cmd_identify(args):
+    """Match the slit to a sky image and list the object behind each trace."""
+    from .quality.slit_identify import identify_frame
+    logger = logging.getLogger(__name__)
+    try:
+        sol, objects = identify_frame(args.reduced_dir, args.frame, ra=args.ra, dec=args.dec, image=args.image,
+                                      layer=args.layer, extra_columns=args.extra_column)
+    except (OSError, ValueError) as exc:   # includes missing files and network errors
+        logger.error(f'Identification failed: {exc}')
+        return EXIT_INVALID_INPUT
+    logger.info(f'Slit PA {sol.pa:.1f} deg, scale {sol.scale:.4f} arcsec/px, correlation {sol.correlation:.2f} '
+                f'(next placement {sol.runner_up:.2f}): {"secure" if sol.secure else "AMBIGUOUS"}')
+    for r in objects:
+        logger.info(f"  column {r['column']:.0f}: RA {r['ra']:.5f} Dec {r['dec']:+.5f}  "
+                    f"r={r['r']:.2f}  r-z={r['r'] - r['z']:.2f}")
+    return EXIT_SUCCESS
+
+
+def main(argv=None):
     """
     Main entry point for kosmos-reduce CLI.
     
@@ -218,6 +404,9 @@ Examples:
   # Generate calibrations only
   kosmos-reduce calibrate /path/to/data --output-dir ./calibrations
   
+  # Which sky object is each trace?
+  kosmos-reduce identify ./reduced --frame science.0025 --ra 150.0 --dec 2.0
+
   # Validate inputs
   kosmos-reduce /path/to/data --validate-only
   
@@ -274,39 +463,58 @@ Examples:
         type=int,
         help='Maximum number of traces to extract'
     )
+    parser.add_argument(
+        '--science',
+        action='append',
+        metavar='STEM',
+        help='Reduce only this science frame, e.g. science.0025 (repeatable)'
+    )
     
     # Subcommands
     subparsers = parser.add_subparsers(dest='command', help='Available commands')
     
     # calibrate subcommand
-    calibrate_parser = subparsers.add_parser(
+    add_calibrate_arguments(subparsers.add_parser(
         'calibrate',
         help='Generate master calibrations only'
-    )
-    calibrate_parser.add_argument(
-        'input_dir',
-        type=Path,
-        help='Input directory containing raw FITS files'
-    )
-    calibrate_parser.add_argument(
-        '--output-dir',
-        type=Path,
-        default=Path('./calibrations'),
-        help='Output directory (default: ./calibrations)'
-    )
-    calibrate_parser.add_argument(
-        '--verbose',
-        action='store_true',
-        help='Enable verbose logging'
-    )
-    calibrate_parser.add_argument(
-        '--log-file',
-        type=Path,
-        help='Log file path'
-    )
-    
+    ))
+
+    # injection-test subcommand (002 US1); listed here for --help. Because the
+    # top-level parser has a required positional input_dir, it is dispatched
+    # before parsing (see below).
+    add_injection_test_arguments(subparsers.add_parser(
+        'injection-test',
+        help='Injection-recovery grid for faint trace detection (002)'
+    ))
+
+    add_identify_arguments(subparsers.add_parser(
+        'identify',
+        help='Identify each trace on a Legacy Surveys image'
+    ))
+
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv and argv[0] == 'calibrate':
+        cal_args = add_calibrate_arguments(argparse.ArgumentParser(
+            prog='kosmos-reduce calibrate',
+            description='Generate master calibrations only')).parse_args(argv[1:])
+        setup_logging(verbose=cal_args.verbose, log_file=cal_args.log_file)
+        return cmd_calibrate(cal_args)
+    if argv and argv[0] == 'identify':
+        id_args = add_identify_arguments(argparse.ArgumentParser(
+            prog='kosmos-reduce identify',
+            description='Match the slit to a sky image and identify each trace')).parse_args(argv[1:])
+        setup_logging(verbose=id_args.verbose, log_file=id_args.log_file)
+        return cmd_identify(id_args)
+    if argv and argv[0] == 'injection-test':
+        inj_parser = add_injection_test_arguments(argparse.ArgumentParser(
+            prog='kosmos-reduce injection-test',
+            description='Injection-recovery grid for faint trace detection (002 User Story 1)'))
+        inj_args = inj_parser.parse_args(argv[1:])
+        setup_logging(verbose=inj_args.verbose, log_file=inj_args.log_file)
+        return cmd_injection_test(inj_args)
+
     # Parse arguments
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     
     # Setup logging
     setup_logging(verbose=args.verbose, log_file=args.log_file)

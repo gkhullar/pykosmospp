@@ -17,6 +17,14 @@
 - Q: What methodology should guide the spectroscopic reduction workflow? → A: Follow standard spectroscopy reduction methodology from Massey (NED Level 5) and PypeIt documentation for essential steps: bias estimation, wavelength calibration with arcs, object finding, object extraction, background subtraction, and AB difference imaging (if applicable); flux calibration and telluric correction are optional steps
 - Q: What reference data should be used for wavelength calibration and extinction correction? → A: Utilize pyKOSMOS resources directory (<https://github.com/jradavenport/pykosmos/tree/main/pykosmos/resources>) for arc lamp linelists (linelists/), atmospheric extinction curves (extinction/), arc templates (arctemplates/), and standard star spectra (onedstds/); downloaded locally to resources/pykosmos_reference/ for offline use
 
+### Session 2026-12-29 (constitution v1.2.0; feature 002 split out)
+
+- Faint trace detection is now its own feature: **specs/002-faint-trace-detection/**. User Story 2 below, FR-005 (object finding) and the detection part of FR-006 (AB) are superseded by 002 (see 002 plan.md "Supersession Map").
+- KOSMOS Detector Conventions (constitution IV): rows = spectral axis (dispersion always vertical), columns = spatial; wavelength decreases with row (row 0 ≈ 9030 Å, row 4095 ≈ 4950 Å, red disperser), measured from arcs and sky lines.
+- A/B pairing MUST NOT rely on `NODPOS` (absent from KOSMOS headers); pairing uses offset keywords or explicit config (002 FR-003).
+- PypeIt 3.0 is the reference vocabulary for object finding, sky subtraction and extraction parameters (constitution II).
+- Injection-recovery is the required Independent Test for detection and extraction stories; no skipped tests (constitution V, VII).
+
 ## References
 
 - **Massey et al.**: [A User's Guide to CCD Reductions with IRAF](https://ned.ipac.caltech.edu/level5/Sept19/Massey/paper.pdf) - Standard methodology for spectroscopic CCD reduction steps
@@ -47,7 +55,9 @@ An astronomer has a night's worth of KOSMOS observations (science frames, arcs, 
 
 ---
 
-### User Story 2 - Faint Trace Identification (Priority: P2)
+### User Story 2 - Faint Trace Identification (Priority: P2) — ⛔ SUPERSEDED by specs/002-faint-trace-detection (2026-12-29)
+
+> Kept for history only. The binding specification is 002 (User Stories 1–5 there: injection-recovery framework, faint continuum detection, emission-line blob detection, fallbacks/provenance, interactive confirmation). Do not implement from the text below.
 
 An astronomer observing low surface brightness galaxies needs the pipeline to reliably identify and extract faint traces that would be missed by simple peak-finding algorithms.
 
@@ -113,7 +123,7 @@ An astronomer with multi-object spectroscopy or multiple targets per night wants
 
 ### Edge Cases
 
-- **Trace too faint for identification**: Pipeline should report SNR estimate below threshold and offer options: (a) proceed with user-specified trace position, (b) increase spatial binning to boost SNR, (c) skip frame with warning
+- **Trace too faint for identification**: superseded by 002 User Story 4 (NO_DETECTION report with best z, `manual` traces, reference-trace crutches; frames are never skipped silently)
 - **Arc lamp lines saturated or missing**: Wavelength calibration should use robust subset of available lines and flag reduced wavelength coverage or degraded accuracy
 - **Cosmic rays in science frame**: Pipeline should perform cosmic ray rejection (e.g., using LA Cosmic or sigma-clipping multiple exposures) before extraction
 - **Flat field has bad columns**: Pipeline should identify and mask bad pixels/columns before normalizing science frames
@@ -128,8 +138,8 @@ An astronomer with multi-object spectroscopy or multiple targets per night wants
 - **FR-001**: System MUST ingest and classify raw FITS files from APO-KOSMOS spectrograph (longslit spectra, arc lamp exposures, flat field exposures, bias frames) organized in input directories by type (arcs/, flats/, biases/, science/), using FITS header keywords (IMAGETYP, OBJECT, EXPTIME) for automatic classification and directory validation, following standard spectroscopy reduction methodology (Massey NED Level 5, PypeIt documentation)
 - **FR-003**: System MUST perform **bias estimation** (essential step) using median-combined bias frames, preserving FITS header provenance (validation criteria per FR-010)
 - **FR-004**: System MUST normalize flat field frames and apply flat fielding to science and arc frames, masking bad pixels
-- **FR-005**: System MUST identify spectral traces in 2D science frames (**object finding** essential step) using cross-correlation with Gaussian kernel templates (width=expected_fwhm from config, default 4.0 pixels) as primary method, excluding emission line regions via spatial gradient threshold (per research.md §1 decision); alternative robust algorithms (adaptive thresholding, matched filtering) listed for research context only; System MUST display detected traces in interactive pop-up viewer for user selection
-- **FR-006**: System MUST extract 1D spectra from 2D frames (**object extraction** essential step) using optimal extraction (Horne 1986) or aperture extraction with sky **background subtraction** (essential step) following pyKOSMOS methodology (median of spatial regions flanking trace ± sky_buffer pixels, default 30px per config-schema.yaml, sigma-clipped with sigma=3.0), with PypeIt framework patterns as alternative; System MUST support **AB difference imaging** (optional step) when BOTH conditions met: (1) config parameter `ab_subtraction.enabled=True` AND (2) FITS headers contain nod_position metadata ('A'/'B') or observation timestamps enable pairing
+- **FR-005** ⛔ SUPERSEDED by 002 FR-001–FR-012 (object finding loop: preliminary detection → masked sky subtraction → iterative final detection → confirmation → trace fit). Original text kept for history: System MUST identify spectral traces in 2D science frames (**object finding** essential step) using cross-correlation with Gaussian kernel templates (width=expected_fwhm from config, default 4.0 pixels) as primary method, excluding emission line regions via spatial gradient threshold (per research.md §1 decision); alternative robust algorithms (adaptive thresholding, matched filtering) listed for research context only; System MUST display detected traces in interactive pop-up viewer for user selection
+- **FR-006**: System MUST extract 1D spectra from 2D frames (**object extraction** essential step) using optimal extraction (Horne 1986) or aperture extraction with sky **background subtraction** (essential step) following pyKOSMOS methodology (median of spatial regions flanking trace ± sky_buffer pixels, default 30px per config-schema.yaml, sigma-clipped with sigma=3.0), with PypeIt framework patterns as alternative; System MUST support **AB difference imaging** (optional step); pairing and the A−B detection/sky handling are specified by 002 FR-002/FR-003 (offset keywords or explicit pairs; `NODPOS` does not exist on KOSMOS frames and timestamp pairing is unsafe — `science.0025`/`.0028` share one pointing)
 - **FR-007**: System MUST identify arc emission lines in calibration frames (**wavelength calibration with arcs** essential step) using peak-finding with configurable detection threshold; System MUST use arc lamp linelists from pyKOSMOS resources (e.g., apohenear.dat, argon.dat, krypton.dat) for line identification
 - **FR-008**: System MUST fit polynomial wavelength solutions to arc line identifications with sigma-clipped robust fitting, reporting RMS residuals (implementation target <0.1 Å for typical data quality; acceptance criterion <0.2 Å per SC-003 allows degraded conditions while maintaining scientific validity)
 - **FR-009**: System MUST apply wavelength calibration to extracted 1D science spectra, producing wavelength-flux-error arrays; System MAY optionally apply **flux calibration** (optional step) using standard star observations and pyKOSMOS onedstds templates if provided, and **telluric correction** (optional step) if requested in configuration; System MAY use pyKOSMOS extinction curves (apoextinct.dat for APO observations) for atmospheric extinction correction
@@ -160,7 +170,7 @@ An astronomer with multi-object spectroscopy or multiple targets per night wants
 ### Measurable Outcomes
 
 - **SC-001**: Astronomer can process a typical night's KOSMOS observations (10 science frames + calibrations) from raw data to wavelength-calibrated 1D spectra in under 30 minutes of compute time on standard workstation
-- **SC-002**: Pipeline successfully extracts 1D spectra from faint galaxy observations with continuum flux SNR ≥ 3 per spatial pixel (spatially averaged across extraction aperture in continuum regions, excluding emission lines), where existing pyKOSMOS trace identification fails (tested on benchmark dataset of 20 faint galaxy exposures)
+- **SC-002** (detection part superseded by 002 SC-001..SC-005, stated in S/N_opt via injection-recovery): Pipeline successfully extracts 1D spectra from faint galaxy observations with continuum flux SNR ≥ 3 per spatial pixel (spatially averaged across extraction aperture in continuum regions, excluding emission lines), where existing pyKOSMOS trace identification fails (tested on benchmark dataset of 20 faint galaxy exposures)
 - **SC-003**: Wavelength calibration achieves RMS residuals < 0.2 Å for arc lamp fits across full spectral range (4000-7000 Å typical for KOSMOS), validated against known arc line catalogs (acceptance criterion; implementation targets <0.1 Å per config-schema.yaml)
 - **SC-004**: Extracted 1D spectra preserve flux to within 5% compared to aperture photometry on 2D frames, demonstrating proper extraction and calibration
 - **SC-005**: Pipeline validation checks catch 95% of problematic data in testing (corrupt FITS files, wrong instrument configuration, saturated calibrations) with informative error messages before producing invalid output
@@ -179,15 +189,16 @@ An astronomer with multi-object spectroscopy or multiple targets per night wants
 - User can interact with pop-up viewer for trace selection when multiple traces detected
 - Pipeline follows standard spectroscopic reduction workflow per Massey and PypeIt: **essential steps** (bias estimation, wavelength calibration with arcs, object finding, object extraction, background subtraction) executed by default; **optional steps** (flux calibration, telluric correction, AB differencing) executed only when configured or data provided
 - AB difference imaging requires user specification of nod/dither pattern in YAML configuration (observing mode specific)
+- KOSMOS frames are 4096 rows (spectral, wavelength decreasing with row) × 2148 columns (spatial); illuminated slit measured from the flat per night (constitution IV)
 - pyKOSMOS reference resources (linelists, extinction curves, arc templates, standard star spectra) are available locally in resources/pykosmos_reference/ and used for wavelength calibration and optional flux/extinction corrections
 
 ## Out of Scope
 
 - Real-time reduction at telescope (pipeline is post-observation analysis tool)
 - Advanced sky subtraction for crowded fields beyond pyKOSMOS/PypeIt standard methods (basic sky background subtraction included)
-- Fully automated trace selection without user confirmation (interactive viewer required for quality control)
+- ~~Fully automated trace selection without user confirmation~~ — revised 2026-12-29: 002 confirms traces automatically (post-mask re-detection, A/B counterpart); the interactive viewer (002 US5, P3) is optional review, not a requirement
 
-**Note**: Flux calibration using spectrophotometric standard stars and telluric absorption correction are **optional steps within scope** (not out of scope), executed only when standard star observations are provided or explicitly requested in configuration. These are not automated/required by default for faint galaxy extraction.
+**Note**: Flux calibration using spectrophotometric standard stars and telluric absorption correction are **optional steps within scope** (not out of scope), executed only when standard star observations are provided or explicitly requested in configuration. These are not automated/required by default for faint galaxy extraction. **2026-12-29**: no standard star was observed; the absolute flux scale will come from the user's existing photometry. Flux calibration is deferred and spectra are delivered in electrons per pixel.
 
 - Database storage of reduced products (pipeline writes files to disk; archival system is separate concern)
 - Fully non-interactive headless operation (interactive matplotlib trace viewer is required for quality control; batch mode auto-selects all traces but still requires display capability)

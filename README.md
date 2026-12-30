@@ -3,7 +3,6 @@
 ![Python Version](https://img.shields.io/badge/Python-3.10+-blue.svg)
 ![License](https://img.shields.io/badge/License-MIT-green.svg)
 [![Documentation Status](https://readthedocs.org/projects/pykosmospp/badge/?version=latest)](https://pykosmospp.readthedocs.io/en/latest/)
-[![Code Coverage](https://img.shields.io/badge/coverage-86%25-brightgreen.svg)](https://github.com/gkhullar/pykosmospp)
 
 My attempts at using a Spec-Driven Development Framework with LLMs to test and augment pyKOSMOS, the spectroscopic reduction pipeline for the optical spectrograph KOSMOS at the 3.5m telescope at APO. Built upon the foundation of [**pyKOSMOS**](https://github.com/jradavenport/pykosmos) (by James Davenport, UWashington).
 
@@ -16,7 +15,7 @@ My attempts at using a Spec-Driven Development Framework with LLMs to test and a
 **pyKOSMOS++** is an AI-assisted spectroscopic reduction pipeline designed for APO-KOSMOS longslit observations. This project demonstrates modern spec-driven development practices, combining traditional astronomical data reduction techniques with LLM assistance to streamline the workflow from raw CCD images to science-ready, wavelength-calibrated 1D spectra.
 
 **Author:** Gourav Khullar (University of Washington)
-**Version:** 0.2.1  
+**Version:** 0.3.0 (in development)  
 
 ### Built Upon pyKOSMOS
 
@@ -35,42 +34,24 @@ This project extends the original pyKOSMOS with AI-assisted development, spec-dr
 
 **Spec-First Architecture**: Comprehensive specification documents drive implementation, ensuring consistency and maintainability
 
-**Production-Ready Pipeline**: Automated reduction from raw FITS to calibrated 1D spectra with quality assessment
+**End-to-End Pipeline**: From raw FITS to wavelength-calibrated 1D spectra, run on real KOSMOS data
 
-**Transparent & Educational**: Every reduction step documented, validated, and visualized with diagnostic plots
+**Transparent & Educational**: Every reduction step documented and visualized with diagnostic plots
 
-**Rigorously Tested**: 86% unit test coverage with physics-based validation criteria
+**Tested with Artificial Sources**: Detection is measured by injecting sources of known brightness; failing tests are listed in [KNOWN_ISSUES.md](KNOWN_ISSUES.md)
 
 ---
 
 ## Key Features
 
-### Core Capabilities
+- **Detector calibration**: bias, per-amplifier overscan, scattered-light pedestal, saturated-flat handling
+- **Faint-object finding**: matched filters and sky modelling in one loop, tested by source injection
+- **Optimal extraction**: Horne (1986) weights with cosmic rays masked (L.A.Cosmic)
+- **Wavelengths per trace**: Ne+Ar+Kr arc fit, corrected with night-sky lines
+- **Slit identification**: matches the slit to Legacy Surveys images and names the object behind each trace
+- **Close neighbours and repeated exposures**: joint extraction and coaddition
 
-- **Automated Calibration**: Master bias and flat creation with sigma-clipped median combination
-- **Wavelength Calibration**: Arc line detection, catalog matching, Chebyshev polynomial fitting (RMS <0.2Å)
-- **Trace Detection**: Cross-correlation with Gaussian templates (SNR ≥3σ)
-- **Optimal Extraction**: Variance-weighted Horne (1986) algorithm with cosmic ray rejection
-- **Quality Assessment**: SNR computation, profile consistency, automated grading (Excellent/Good/Fair/Poor)
-- **Batch Processing**: Pipeline mode for processing entire observing runs
-- **Interactive Mode**: Visual trace selection and parameter tuning
-
-### Technical Highlights
-
-- **BIC Model Selection**: Automatic polynomial order optimization for wavelength solutions
-- **Sky Subtraction**: Buffer-region estimation with 3σ clipping
-- **Cosmic Ray Rejection**: Variance-based outlier detection during extraction
-- **Profile Consistency**: Chi-squared scoring for spatial profile validation
-- **Comprehensive Diagnostics**: 2D spectra, wavelength fits, spatial profiles, quality metrics
-
-### Advanced Features (Phase 8)
-
-- **Multiple Extraction Methods**: Optimal (Horne 1986) and boxcar extraction with automatic variance propagation
-- **Spectral Binning**: Adaptive binning to target wavelength resolution with flux conservation
-- **Spatial Binning**: Combine pixels along spatial axis to boost SNR for faint objects
-- **Flux Calibration**: Atmospheric extinction correction and sensitivity function support
-- **Enhanced Uncertainty Propagation**: Full covariance tracking through all reduction steps
-- **Synthetic Test Data**: KOSMOS-format test FITS generator matching real observatory data
+Not included: flux calibration, and command-line reduction of dithered pairs. Only the low-resolution red setup has been tested, on two exposures from one night. See [What Is New](https://pykosmospp.readthedocs.io/en/latest/changelog.html).
 
 ---
 
@@ -103,45 +84,36 @@ pip install -e .
 
 ### Basic Usage
 
-**1. Organize Your Data**
+**1. Organize your data**
 
 ```
-data/2024-01-15/galaxy_NGC1234/
-├── biases/     # ≥3 bias frames
-├── flats/      # ≥3 flat frames  
-├── arcs/       # ≥1 arc lamp frame
-└── science/    # ≥1 science frame
+data/
+├── biases/     # ≥3
+├── flats/      # ≥1
+├── arcs/       # ≥1 (Ne+Ar+Kr)
+└── science/    # ≥1
 ```
 
-**2. Run the Pipeline**
+**2. Reduce, then identify the traces**
+
+```bash
+kosmos-reduce data/ --output-dir reduced/
+kosmos-reduce identify reduced/ --frame science.0001 --ra 150.0 --dec 2.0
+```
+
+**3. Read a spectrum**
 
 ```python
-from pykosmos_spec_ai.pipeline import PipelineRunner
-from pathlib import Path
-
-runner = PipelineRunner(
-    input_dir=Path("data/2024-01-15/galaxy_NGC1234"),
-    output_dir=Path("reduced_output"),
-    mode="batch"  # Automatic processing
-)
-
-reduced_data_list = runner.run()
-
-# Check results
-for reduced_data in reduced_data_list:
-    print(f"Grade: {reduced_data.quality_metrics.overall_grade}")
-    print(f"SNR: {reduced_data.quality_metrics.median_snr:.2f}")
+from astropy.table import Table
+t = Table.read("reduced/spectra_1d/science.0001_x0917.fits")   # wavelength, flux, error, sky, ...
 ```
 
-**3. Examine Outputs**
-
 ```
-reduced_output/
-├── calibrations/          # Master bias, flat, wavelength solution
-├── reduced_2d/            # Calibrated 2D spectra
-├── spectra_1d/            # Wavelength-calibrated 1D spectra
-├── quality_reports/       # Quality metrics (YAML)
-└── diagnostic_plots/      # QA visualizations
+reduced/
+├── calibrations/          # Master bias, flat response
+├── reduced_2d/            # Sky-subtracted 2D frames, candidate tables
+├── spectra_1d/            # One wavelength-calibrated spectrum per object
+└── diagnostic_plots/      # QA figures
 ```
 
 ---
@@ -167,17 +139,18 @@ reduced_output/
 
 #### API Reference
 
-- **[Calibration Module](https://pykosmospp.readthedocs.io/en/latest/api/calibration.html)**: Bias, flat, cosmic ray detection
+- **[Calibration Module](https://pykosmospp.readthedocs.io/en/latest/api/calibration.html)**: Detector calibration, cosmic ray detection
 - **[Wavelength Module](https://pykosmospp.readthedocs.io/en/latest/api/wavelength.html)**: Arc line detection and fitting
 - **[Extraction Module](https://pykosmospp.readthedocs.io/en/latest/api/extraction.html)**: Trace detection and optimal extraction
-- **[Quality Module](https://pykosmospp.readthedocs.io/en/latest/api/quality.html)**: Quality assessment and grading
+- **[Quality Module](https://pykosmospp.readthedocs.io/en/latest/api/quality.html)**: Slit identification, figures, metrics
 
 #### Algorithms
 
-- **[Trace Detection](https://pykosmospp.readthedocs.io/en/latest/algorithms/trace_detection.html)**: Cross-correlation method
-- **[Wavelength Fitting](https://pykosmospp.readthedocs.io/en/latest/algorithms/wavelength_fitting.html)**: Chebyshev polynomials with BIC
+- **[Trace Detection](https://pykosmospp.readthedocs.io/en/latest/algorithms/trace_detection.html)**: Object finding and sky subtraction
+- **[Wavelength Fitting](https://pykosmospp.readthedocs.io/en/latest/algorithms/wavelength_fitting.html)**: Arc and sky-line calibration
 - **[Optimal Extraction](https://pykosmospp.readthedocs.io/en/latest/algorithms/optimal_extraction.html)**: Horne 1986 algorithm
 - **[Cosmic Ray Detection](https://pykosmospp.readthedocs.io/en/latest/algorithms/cosmic_ray_detection.html)**: L.A.Cosmic method
+- **[Slit Identification](https://pykosmospp.readthedocs.io/en/latest/algorithms/slit_identification.html)**: Matching traces to sky images
 
 #### Support
 
@@ -187,7 +160,7 @@ reduced_output/
 
 ### Tutorial Notebook
 
-Launch the interactive Jupyter tutorial:
+Launch the interactive Jupyter tutorial (written for v0.2; it calls the older step-by-step functions):
 
 ```bash
 jupyter notebook examples/tutorial.ipynb
@@ -215,7 +188,8 @@ pykosmospp/
 │   ├── calibration/       # Bias, flat, cosmic ray modules
 │   ├── wavelength/        # Arc line detection, fitting
 │   ├── extraction/        # Trace detection, optimal extraction
-│   ├── quality/           # Metrics, validation, grading
+│   ├── quality/           # Slit identification, figures, metrics
+│   ├── validation/        # Source injection and recovery
 │   ├── io/                # FITS I/O, configuration
 │   ├── pipeline.py        # Main pipeline orchestration
 │   └── models.py          # Data models (frames, spectra)
@@ -252,53 +226,22 @@ pykosmospp/
 
 ### Reduction Workflow
 
-pyKOSMOS++ follows standard spectroscopic reduction practices:
-
-1. **Calibration**: Combine bias/flat frames, validate quality
-2. **Wavelength Solution**: Detect arc lines, match to He-Ne-Ar catalog, fit Chebyshev polynomial
-3. **Trace Detection**: Cross-correlate spatial profile with Gaussian templates
-4. **Sky Subtraction**: Estimate background from buffer regions (±30px)
-5. **Optimal Extraction**: Variance-weighted extraction (Horne 1986)
-6. **Quality Assessment**: Compute SNR, wavelength RMS, assign grade
-
-**Target Performance:**
-- Wavelength RMS: <0.2Å (acceptance), <0.1Å (implementation target)
-- SNR: Median across continuum regions
-- Processing Time: <5 minutes per observation
+1. **Calibrate**: bias, overscan, pedestal, flat, gain
+2. **Mask cosmic rays**
+3. **Find objects and model the sky**, iterating
+4. **Extract** with optimal weights
+5. **Calibrate wavelengths** along each trace; typical residuals 0.02–0.06 Å (arc) and 0.11–0.14 Å (sky lines)
+6. **Identify** each trace on a sky image
 
 ---
 
-## Testing & Quality
-
-### Test Coverage
+## Testing
 
 ```bash
 pytest tests/
 ```
 
-**Current Status:**
-- **37/43 unit tests passing** (86.0%)
-- **10/10 quality module tests** ✅
-- **11/11 wavelength module tests** ✅
-- **12/12 extraction module tests** ✅
-
-### Quality Criteria
-
-**Calibrations:**
-- Bias variation <10 ADU
-- Flat normalization in [0.5, 1.5]
-- Saturation fraction <1%
-- Bad pixel fraction <5%
-
-**Wavelength:**
-- RMS residual <0.2Å (acceptance)
-- RMS residual <0.1Å (ideal)
-- ≥10 matched arc lines
-
-**Extraction:**
-- Trace SNR ≥3σ
-- Spatial profile chi-squared ~1
-- Sky subtraction residuals <10% continuum
+Tests are never skipped or marked as expected failures. Currently 160 of 200 pass, 34 fail and 6 cannot run. The failures are older tests of v0.2 functions; each is listed in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ---
 
@@ -380,7 +323,7 @@ If you use pyKOSMOS++ in your research, please cite:
   author       = {Gourav Khullar},
   title        = {pyKOSMOS++: AI-Assisted Spectroscopic Reduction Pipeline},
   year         = {2025},
-  version      = {0.1.0},
+  version      = {0.3.0.dev0},
   url          = {https://github.com/gkhullar/pykosmospp}
 }
 ```
@@ -454,25 +397,14 @@ copies or substantial portions of the Software.
 
 ## Roadmap
 
-### Version 0.1.0 (Current - MVP)
-✅ Automated calibration pipeline  
-✅ Wavelength calibration with BIC order selection  
-✅ Optimal extraction with cosmic ray rejection  
-✅ Quality assessment and grading  
-✅ Batch processing mode  
-✅ Comprehensive documentation  
-✅ DTW wavelength calibration (v0.2.1)
-✅ Constitution-compliant test suite (v0.2.1)
+### Version 0.3.0 (in development)
+- [x] Pipeline rebuilt: raw frames to 1D spectra on real data
+- [x] Faint-object finding tested by source injection
+- [x] Slit identification on Legacy Surveys images
 
-### Version 0.2.1 (Released December 22, 2025)
-- [x] DTW wavelength calibration implementation
-- [x] Test suite stabilization (52 passed, 58 documented/skipped)
-- [x] Comprehensive issue tracking (KNOWN_ISSUES.md)
-- [x] API alignment and import fixes
-
-### Version 0.2.2+ (Planned)
-- [ ] Fix cosmic ray detection thresholds
-- [ ] Enhanced wavelength calibration (multiple arc lamps)
+### Planned
+- [ ] Dithered pairs in the command-line pipeline
+- [ ] Other dispersers and slit positions
 - [ ] Flux calibration using standard stars
 - [ ] Multi-object slit support
 - [ ] Performance optimization (parallel processing)

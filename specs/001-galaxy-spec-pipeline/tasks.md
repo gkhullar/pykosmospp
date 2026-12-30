@@ -1,6 +1,8 @@
 # Tasks: APO-KOSMOS Galaxy Spectroscopy Pipeline
 
 **Feature**: 001-galaxy-spec-pipeline  
+> **Status note (2026-12-29, constitution v1.2.0)**: `[~]` marks tasks superseded by feature 002. Principle VII forbids skipped tests; the 001 checkpoint for US1 is NOT met until `tests/integration/test_pipeline_e2e.py` passes unskipped (002 T039 fixes the object-finding call).
+
 **Input**: [plan.md](./plan.md), [spec.md](./spec.md), [research.md](./research.md), [data-model.md](./data-model.md), [contracts/](./contracts/)
 
 ---
@@ -138,7 +140,9 @@
 
 ---
 
-## Phase 4: User Story 2 - Faint Trace Identification (Priority: P2)
+## Phase 4: User Story 2 - Faint Trace Identification (Priority: P2) — ⛔ SUPERSEDED
+
+> **2026-12-29**: all Phase 4 tasks (T057–T068, T065b) are superseded by `specs/002-faint-trace-detection/tasks.md` (viewer → 002 T043–T046; multi-width/metadata/dedup/fallback → 002 T022–T025, T035–T036). Marked `[~]` = superseded, not done.
 
 **Goal**: Reliably identify and extract faint extended galaxy traces (SNR ~ 3-5) using adaptive algorithms with interactive user selection
 
@@ -148,25 +152,25 @@
 
 #### Interactive Trace Viewer (US2)
 
-- [ ] T057 [P] [US2] Create src/extraction/interactive.py module
-- [ ] T058 [US2] Add InteractiveSelection class to src/models.py per data-model.md §18 (spectrum_2d, detected_traces, selected_trace_ids, matplotlib_figure, matplotlib_widgets; show(), on_trace_toggle(), on_accept() methods)
-- [ ] T059 [US2] Implement InteractiveSelection.show() method per research.md §3 (displays 2D spectrum with matplotlib, overlays traces as colored lines, adds CheckButtons for trace selection, Button widgets for Accept/Cancel, blocks until user clicks Accept, returns selected_trace_ids)
-- [ ] T060 [US2] Implement InteractiveSelection layout per research.md §3 (main axis: 2D spectrum with log-scale colormap viridis, right sidebar: checkboxes for traces, bottom: spatial profile plot, LaTeX-styled labels)
-- [ ] T061 [US2] Add interactive viewer callback InteractiveSelection.on_trace_toggle() (toggles trace line alpha transparency 0.2/0.7, updates selected_trace_ids list)
-- [ ] T062 [US2] Add interactive viewer callback InteractiveSelection.on_accept() (closes figure, returns control to pipeline)
+- [~] T057 (→002) [P] [US2] Create src/extraction/interactive.py module
+- [~] T058 (→002) [US2] Add InteractiveSelection class to src/models.py per data-model.md §18 (spectrum_2d, detected_traces, selected_trace_ids, matplotlib_figure, matplotlib_widgets; show(), on_trace_toggle(), on_accept() methods)
+- [~] T059 (→002) [US2] Implement InteractiveSelection.show() method per research.md §3 (displays 2D spectrum with matplotlib, overlays traces as colored lines, adds CheckButtons for trace selection, Button widgets for Accept/Cancel, blocks until user clicks Accept, returns selected_trace_ids)
+- [~] T060 (→002) [US2] Implement InteractiveSelection layout per research.md §3 (main axis: 2D spectrum with log-scale colormap viridis, right sidebar: checkboxes for traces, bottom: spatial profile plot, LaTeX-styled labels)
+- [~] T061 (→002) [US2] Add interactive viewer callback InteractiveSelection.on_trace_toggle() (toggles trace line alpha transparency 0.2/0.7, updates selected_trace_ids list)
+- [~] T062 (→002) [US2] Add interactive viewer callback InteractiveSelection.on_accept() (closes figure, returns control to pipeline)
 
 #### Enhanced Trace Detection (US2)
 
-- [ ] T063 [US2] Enhance src/extraction/trace.py detect_traces_cross_correlation() to support multiple template widths per research.md §1 (try expected_fwhm from config, also try expected_fwhm ± 2 pixels, merge detections, return all with SNR >min_snr)
-- [ ] T064 [US2] Add trace quality metadata to Trace objects in src/extraction/trace.py (snr_estimate, profile_consistency_score, detection_method)
-- [ ] T065 [US2] Implement trace deduplication in src/extraction/trace.py (merge detections closer than min_separation=20 pixels, keep highest SNR)
-- [ ] T065b [US2] Implement faint trace fallback in src/extraction/trace.py per spec edge case "Trace too faint for identification": if SNR <min_snr after detection, log warning with 3 options: (a) use manual trace_position_hint from config if provided, (b) offer spatial binning via config binning.spatial.enabled=True to boost SNR, (c) skip frame with detailed warning message; document fallback behavior in function docstring
+- [~] T063 (→002) [US2] Enhance src/extraction/trace.py detect_traces_cross_correlation() to support multiple template widths per research.md §1 (try expected_fwhm from config, also try expected_fwhm ± 2 pixels, merge detections, return all with SNR >min_snr)
+- [~] T064 (→002) [US2] Add trace quality metadata to Trace objects in src/extraction/trace.py (snr_estimate, profile_consistency_score, detection_method)
+- [~] T065 (→002) [US2] Implement trace deduplication in src/extraction/trace.py (merge detections closer than min_separation=20 pixels, keep highest SNR)
+- [~] T065b (→002) [US2] Implement faint trace fallback in src/extraction/trace.py per spec edge case "Trace too faint for identification": if SNR <min_snr after detection, log warning with 3 options: (a) use manual trace_position_hint from config if provided, (b) offer spatial binning via config binning.spatial.enabled=True to boost SNR, (c) skip frame with detailed warning message; document fallback behavior in function docstring
 
 #### Pipeline Integration with Interactive Mode (US2)
 
-- [ ] T066 [US2] Modify PipelineRunner.run() in src/pipeline.py to check config mode: if mode='interactive', call InteractiveSelection.show() after detect_traces() and filter traces to user-selected subset before extraction
-- [ ] T067 [US2] Add --mode interactive flag handling to src/cli.py (default to interactive per contracts/cli-spec.yaml, set matplotlib backend if needed)
-- [ ] T068 [US2] Handle user cancellation in interactive viewer (InteractiveSelection.show() can return empty list, pipeline exits with code 5 if canceled per contracts/cli-spec.yaml)
+- [~] T066 (→002) [US2] Modify PipelineRunner.run() in src/pipeline.py to check config mode: if mode='interactive', call InteractiveSelection.show() after detect_traces() and filter traces to user-selected subset before extraction
+- [~] T067 (→002) [US2] Add --mode interactive flag handling to src/cli.py (default to interactive per contracts/cli-spec.yaml, set matplotlib backend if needed)
+- [~] T068 (→002) [US2] Handle user cancellation in interactive viewer (InteractiveSelection.show() can return empty list, pipeline exits with code 5 if canceled per contracts/cli-spec.yaml)
 
 **Checkpoint**: User Story 2 complete - pipeline now supports interactive trace selection for faint galaxies with visual confirmation
 
@@ -253,10 +257,10 @@
 
 #### AB Subtraction for Nod Patterns (US5)
 
-- [ ] T092 [P] [US5] Create src/extraction/ab_subtract.py module
-- [ ] T093 [US5] Implement iterative_ab_subtraction() function per research.md §2 (estimates sky in A and B frames independently, sigma-clips to exclude object flux, iterates until convergence <1% RMS change or max 5 iterations, handles spatial misalignment)
-- [ ] T094 [US5] Add AB pair matching to ObservationSet.group_ab_pairs() in src/models.py per data-model.md §16 (matches by nod_position='A'/'B' in FITS header, or by observation time proximity <10 minutes per config-schema.yaml)
-- [ ] T095 [US5] Integrate AB subtraction into PipelineRunner.run() (if config ab_subtraction.enabled=True and AB pairs detected, call iterative_ab_subtraction() before trace extraction per FR-006)
+- [~] T092 (→002 T028–T029, detection/pairing) [P] [US5] Create src/extraction/ab_subtract.py module
+- [~] T093 (→002 T028–T029, detection/pairing) [US5] Implement iterative_ab_subtraction() function per research.md §2 (estimates sky in A and B frames independently, sigma-clips to exclude object flux, iterates until convergence <1% RMS change or max 5 iterations, handles spatial misalignment)
+- [~] T094 (→002 T028–T029, detection/pairing) [US5] Add AB pair matching to ObservationSet.group_ab_pairs() in src/models.py per data-model.md §16 (matches by nod_position='A'/'B' in FITS header, or by observation time proximity <10 minutes per config-schema.yaml)
+- [~] T095 (→002 T028–T029, detection/pairing) [US5] Integrate AB subtraction into PipelineRunner.run() (if config ab_subtraction.enabled=True and AB pairs detected, call iterative_ab_subtraction() before trace extraction per FR-006)
 
 #### Multi-Trace Processing (US5)
 
@@ -305,7 +309,7 @@
 - [X] T120 [P] Add docstrings to all public functions and classes (numpy-style docstrings with Parameters, Returns, Examples sections)
 - [X] T121 [P] Create docs/API.md documenting Python API for programmatic use per contracts/cli-spec.yaml (PipelineRunner, PipelineConfig classes, example usage)
 - [ ] T122 Run quickstart.md Test Scenario 1 validation (generate synthetic data, run kosmos-reduce, verify outputs per quickstart.md expected performance <30 minutes for 10 frames)
-- [ ] T123 Run quickstart.md Test Scenario 2 validation (faint galaxy with SNR~3.5, verify detection and extraction succeed with custom config)
+- [~] T123 (→002 US1 fast tier + T040 full grid) Run quickstart.md Test Scenario 2 validation (faint galaxy with SNR~3.5, verify detection and extraction succeed with custom config)
 - [ ] T124 Run quickstart.md Test Scenario 3 validation (custom wavelength calibration with Krypton lamp, verify RMS <0.05 Å)
 - [ ] T125 Run quickstart.md Test Scenario 4 validation (AB nod pair, verify iterative sky subtraction converges and sky lines removed)
 - [ ] T126 Run quickstart.md Test Scenario 5 validation (degraded data quality, verify pipeline warnings and quality report correctly identify issues)

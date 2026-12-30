@@ -1,113 +1,50 @@
 .. _algorithm_wavelength_fitting:
 
-==============================
-Wavelength Fitting Algorithm
-==============================
+======================
+Wavelength Calibration
+======================
 
-Overview
-========
+Arc lines curve by 10--18 rows across the slit, so every trace gets its own solution
+(:mod:`pykosmospp.wavelength.arc`).
 
-Wavelength calibration establishes the mapping between CCD pixel positions and wavelengths using arc lamp emission lines. pyKOSMOS++ uses Chebyshev polynomial fitting with Bayesian Information Criterion (BIC) order selection.
+1. The arc closest in time is extracted along the path of the trace.
+2. It is aligned to the pyKOSMOS lamp template (Ne + Ar + Kr) by cross-correlation. If the correlation is below 0.4 the
+   reduction stops rather than return a wrong solution.
+3. Line centres are matched to isolated laboratory lines (NIST, wavelengths in air). The centre is the midpoint of the
+   half-maximum crossings, because wide-slit lines are flat-topped and the brightest are saturated.
+4. A Chebyshev polynomial of order ``wavelength.poly_order`` is fitted with outlier rejection.
+5. The solution is corrected with the night-sky lines of the science frame.
 
-Method
-======
+Why the sky correction is not a constant
+========================================
 
-1. **Detect arc lines** in 1D collapsed arc spectrum
-2. **Match to catalog** wavelengths (He-Ne-Ar, Ar, Kr, Ne)
-3. **Fit Chebyshev polynomial** with iterative sigma-clipping
-4. **Select optimal order** using BIC to balance fit quality vs overfitting
-5. **Validate** RMS residual < threshold (default 0.1Å)
+Sky lines differ from the arc scale by −2.5 to +1.2 Å, smoothly with wavelength. A constant flexure shift leaves a
+leave-one-out error of 1.3 Å; a quadratic leaves 0.17 Å.
 
-Chebyshev Polynomials
-=====================
+Typical accuracy
+================
 
-Chebyshev polynomials are preferred over standard polynomials for numerical stability:
+.. list-table::
+   :widths: 60 40
 
-.. math::
+   * - Arc lines used
+     - 31--36
+   * - Arc residual (RMS)
+     - 0.02--0.06 Å
+   * - Sky lines used
+     - 17
+   * - Sky-line residual (RMS)
+     - 0.11--0.14 Å
 
-    \\lambda(x) = \\sum_{i=0}^{n} c_i T_i(x_{norm})
+Calibrated range
+================
 
-where :math:`T_i` are Chebyshev polynomials and :math:`x_{norm}` is pixel position normalized to [-1, 1].
+The solution is constrained between the first and last matched line, about 5461--8854 Å for the low-resolution red
+setup. Outside it, ``wave_extrapolated`` is set in the output table. In the frames tested so far, the [N I] 5199 Å sky
+line came out within 0.5 Å, but check a sky line yourself before you rely on an extrapolated wavelength.
 
-**Advantages:**
+Wavelengths are in air and are not corrected to the barycentre.
 
-* Numerically stable for high orders (up to n=10)
-* Orthogonal basis reduces coefficient correlations
-* Better conditioned than power series
+.. note::
 
-BIC Order Selection
-===================
-
-Bayesian Information Criterion balances fit quality with model complexity:
-
-.. math::
-
-    BIC = n \\ln(\\sigma^2) + k \\ln(n)
-
-where:
-
-* n = number of arc lines
-* σ² = variance of residuals
-* k = number of parameters (polynomial order + 1)
-
-**Algorithm:**
-
-1. Fit polynomials for orders 3-7 (configurable)
-2. Compute BIC for each order
-3. Select order with minimum BIC
-4. Validate RMS < 0.1Å threshold
-
-Iterative Sigma-Clipping
-=========================
-
-Removes outlier lines from fit:
-
-1. Fit polynomial to all matched lines
-2. Compute residuals: :math:`r_i = \\lambda_i - f(x_i)`
-3. Calculate RMS: :math:`\\sigma = \\sqrt{\\sum r_i^2 / n}`
-4. Reject lines with :math:`|r_i| > 3\\sigma`
-5. Repeat until convergence or max iterations (default 5)
-
-**Typical results:**
-
-* 80-95% of lines retained
-* RMS improves by 20-40% after clipping
-
-Parameters
-==========
-
-**order_range**: (3, 7)
-  Range of polynomial orders to test
-
-**sigma_clip**: 3.0
-  Threshold for outlier rejection (sigma)
-
-**max_iterations**: 5
-  Maximum sigma-clipping iterations
-
-**rms_threshold**: 0.1
-  Maximum acceptable RMS in Angstroms
-
-Performance
-===========
-
-**Typical Metrics:**
-
-* Lines detected: 40-60 for He-Ne-Ar
-* Lines used in fit: 35-55 (after clipping)
-* RMS residual: 0.05-0.15Å
-* Optimal order: 5-7 for KOSMOS
-
-References
-==========
-
-* **Chebyshev polynomials**: Press et al. "Numerical Recipes" Ch. 5
-* **BIC**: Schwarz, G. 1978, Annals of Statistics, 6, 461
-* **pyKOSMOS**: Davenport et al. 2023, DOI:10.5281/zenodo.10152905
-
-See Also
-========
-
-* :ref:`api_wavelength` - API reference
-* :ref:`configuration` - Wavelength parameters
-* :ref:`troubleshooting` - Wavelength calibration issues
+   Only the low-resolution red setup (``2.0-low``, red) with all three lamps on has been tested.

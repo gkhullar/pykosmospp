@@ -68,7 +68,7 @@ class TestLineMatching:
             assert isinstance(matched_waves, np.ndarray)
         except ValueError as e:
             # If no matches found, that's acceptable for this test
-            pytest.skip(f"Linelist test skipped: {e}")
+            pytest.fail(f"Linelist test skipped: {e}")
 
 
 class TestWavelengthSolutionFitting:
@@ -122,7 +122,6 @@ class TestWavelengthSolutionFitting:
 class TestWavelengthApplication:
     """Test applying wavelength solutions to spectra."""
     
-    @pytest.mark.skip(reason="Issue #9: apply_wavelength_to_spectrum API still failing. See KNOWN_ISSUES.md")
     def test_apply_wavelength_to_spectrum(self):
         """Test applying wavelength solution to spectrum data."""
         # Create synthetic 1D spectrum with known wavelength range

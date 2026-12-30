@@ -5,36 +5,23 @@ Per data-model.md §18: Coordinates end-to-end workflow from
 raw FITS files to wavelength-calibrated 1D spectra.
 """
 
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional, Dict, List
+from typing import Optional, Dict, List, Sequence
 import logging
 
-from .models import (
-    ObservationSet,
-    MasterBias,
-    MasterFlat,
-    CalibrationSet,
-    ReducedData,
-    QualityMetrics
-)
-from .io.organize import discover_fits_files
-from .io.config import load_config
-from .calibration.combine import create_master_bias, create_master_flat
+import numpy as np
+from astropy.io import fits
+from astropy.nddata import CCDData
+
 from .calibration.cosmic import detect_cosmic_rays
-from .wavelength.identify import detect_arc_lines
-from .wavelength.match import match_lines_to_catalog, load_linelist
-from .wavelength.fit import fit_wavelength_solution
-from .extraction.trace import detect_traces_cross_correlation
-from .extraction.sky import estimate_sky_background
-from .extraction.extract import extract_optimal
-from .quality.validate import validate_calibrations, generate_validation_report
-from .quality.plots import (
-    setup_latex_plots,
-    plot_2d_spectrum,
-    plot_wavelength_residuals,
-    plot_extraction_profile,
-    plot_sky_subtraction
-)
+from .calibration.detector import build_flat_response, calibrate_frame, subtract_bias
+from .extraction.findobj_loop import find_objects_single
+from .extraction.findobj_types import FindObjConfig
+from .extraction.object_spectra import ObjectSpectrum, extract_object, select_traces
+from .io.config import load_config
+from .io.organize import discover_fits_files
+from .wavelength.tilt import fit_tilt_model
 
 
 logger = logging.getLogger(__name__)
@@ -58,6 +45,16 @@ class QualityWarning(Warning):
     or other quality concerns.
     """
     pass
+
+
+@dataclass
+class FrameResult:
+    """Products of one reduced science frame."""
+    path: Path
+    status: str                          # DETECTED / NO_DETECTION
+    spectra: List[ObjectSpectrum] = field(default_factory=list)
+    files: List[Path] = field(default_factory=list)
+    findobj: object = None
 
 
 class PipelineRunner:
@@ -84,7 +81,8 @@ class PipelineRunner:
         input_dir: Path,
         output_dir: Path,
         config: Optional[Dict] = None,
-        mode: str = 'batch'
+        mode: str = 'batch',
+        science: Optional[Sequence[str]] = None
     ):
         """
         Initialize pipeline runner.
@@ -99,10 +97,13 @@ class PipelineRunner:
             Configuration (loads from default if None)
         mode : str
             'batch' or 'interactive'
+        science : sequence of str, optional
+            Reduce only science frames whose file stem is listed
         """
         self.input_dir = Path(input_dir)
         self.output_dir = Path(output_dir)
         self.mode = mode
+        self.science = set(science) if science else None
         
         # Load configuration
         if config is None:
@@ -111,306 +112,124 @@ class PipelineRunner:
         else:
             self.config = config
         
-        # Create output directories
-        self.output_dir.mkdir(exist_ok=True, parents=True)
-        (self.output_dir / 'calibrations').mkdir(exist_ok=True)
-        (self.output_dir / 'reduced_2d').mkdir(exist_ok=True)
-        (self.output_dir / 'spectra_1d').mkdir(exist_ok=True)
-        (self.output_dir / 'quality_reports').mkdir(exist_ok=True)
-        (self.output_dir / 'diagnostic_plots').mkdir(exist_ok=True)
-        
-        # Configure plotting
-        setup_latex_plots()
-        
+        for sub in ('calibrations', 'spectra_1d', 'reduced_2d', 'diagnostic_plots'):
+            (self.output_dir / sub).mkdir(exist_ok=True, parents=True)
+
         logger.info(f"Pipeline initialized: {input_dir} -> {output_dir}")
         logger.info(f"Mode: {mode}")
     
-    def run(self) -> List[ReducedData]:
-        """
-        Execute complete reduction workflow.
-        
-        Per tasks.md T051: Orchestrates:
-        1. FITS file discovery
-        2. Observation set creation
-        3. Master bias/flat creation
-        4. Arc lamp wavelength calibration
-        5. Science frame processing
-        6. Quality assessment
-        7. Diagnostic plotting
-        
-        Returns
-        -------
-        List[ReducedData]
-            List of reduced data products
-        
+    def run(self) -> List[FrameResult]:
+        """Reduce every science frame to wavelength-calibrated 1D spectra.
+
         Raises
         ------
         CriticalPipelineError
-            If calibrations missing or invalid
+            If calibrations are missing or unusable.
         """
-        logger.info("=" * 60)
-        logger.info("STARTING PIPELINE EXECUTION")
-        logger.info("=" * 60)
-        
-        reduced_data_list = []
-        
         try:
-            # Step 1: Discover FITS files
-            logger.info("Step 1: Discovering FITS files...")
-            frames = discover_fits_files(self.input_dir)
-            logger.info(f"  Found {len(frames)} FITS files")
-            
-            # Step 2: Create observation set
-            logger.info("Step 2: Creating observation set...")
-            obs_set = ObservationSet.from_directory(self.input_dir)
-            logger.info(f"  Bias: {len(obs_set.bias_frames)}")
-            logger.info(f"  Flat: {len(obs_set.flat_frames)}")
-            logger.info(f"  Arc: {len(obs_set.arc_frames)}")
-            logger.info(f"  Science: {len(obs_set.science_frames)}")
-            
-            # Step 3: Create master bias
-            logger.info("Step 3: Creating master bias...")
-            if len(obs_set.bias_frames) == 0:
-                raise CriticalPipelineError("No bias frames found")
-            
-            master_bias = create_master_bias(
-                obs_set.bias_frames,
-                method='median'
-            )
-            logger.info(f"  Master bias created from {len(obs_set.bias_frames)} frames")
-            
-            # Step 4: Create master flat
-            logger.info("Step 4: Creating master flat...")
-            if len(obs_set.flat_frames) == 0:
-                raise CriticalPipelineError("No flat frames found")
-            
-            master_flat = create_master_flat(
-                obs_set.flat_frames,
-                master_bias,
-                method='median'
-            )
-            logger.info(f"  Master flat created from {len(obs_set.flat_frames)} frames")
-            
-            # Step 4a: Validate calibrations
-            logger.info("Step 4a: Validating calibrations...")
-            validation_results = validate_calibrations(master_bias, master_flat)
-            
-            if not validation_results['overall_valid']:
-                logger.warning("Calibration validation failed:")
-                logger.warning(generate_validation_report(validation_results))
-                raise CriticalPipelineError("Calibration validation failed")
-            
-            logger.info("  Calibrations validated successfully")
-            
-            # Create calibration set
-            calib_set = CalibrationSet(master_bias=master_bias, master_flat=master_flat)
-            
-            # Step 5: Process arc frames for wavelength calibration
-            logger.info("Step 5: Processing arc frames...")
-            wavelength_solutions = {}
-            
-            for arc_frame in obs_set.arc_frames:
-                logger.info(f"  Processing {arc_frame.file_path.name}...")
-                
-                # Apply calibrations
-                calibrated_arc = calib_set.apply_to_frame(arc_frame)
-                
-                # Detect arc lines
-                arc_lines = detect_arc_lines(
-                    calibrated_arc.data,
-                    min_snr=self.config.get('arc_line_min_snr', 5.0)
-                )
-                logger.info(f"    Detected {len(arc_lines)} arc lines")
-                
-                # Load line list
-                linelist_path = Path(__file__).parent.parent / 'resources' / 'pykosmos_reference' / 'HeNeAr_linelist.txt'
-                catalog = load_linelist(linelist_path)
-                
-                # Match lines
-                matched_lines = match_lines_to_catalog(
-                    arc_lines,
-                    catalog,
-                    initial_dispersion=self.config.get('initial_dispersion', 1.0)
-                )
-                logger.info(f"    Matched {len(matched_lines)} lines")
-                
-                # Fit wavelength solution
-                solution = fit_wavelength_solution(
-                    matched_lines,
-                    arc_frame=arc_frame,
-                    max_order=self.config.get('wavelength_max_order', 7)
-                )
-                logger.info(f"    Wavelength solution: order={solution.order}, RMS={solution.rms_residual:.4f} Å")
-                
-                # Validate solution
-                if not solution.validate():
-                    logger.warning(f"    Wavelength solution failed validation")
-                    import warnings
-                    warnings.warn(
-                        f"Poor wavelength solution: RMS={solution.rms_residual:.4f}",
-                        QualityWarning
-                    )
-                
-                wavelength_solutions[arc_frame.file_path.stem] = solution
-            
-            if len(wavelength_solutions) == 0:
-                raise CriticalPipelineError("No valid wavelength solutions")
-            
-            # Use first solution for all science frames (could be more sophisticated)
-            default_solution = list(wavelength_solutions.values())[0]
-            
-            # Step 6: Process science frames
-            logger.info("Step 6: Processing science frames...")
-            
-            for science_frame in obs_set.science_frames:
-                logger.info(f"  Processing {science_frame.file_path.name}...")
-                
-                processing_log = []
-                processing_log.append(f"Source: {science_frame.file_path.name}")
-                
-                # Apply calibrations with uncertainty propagation
-                calibrated_science = calib_set.apply_to_frame(science_frame, propagate_uncertainty=True)
-                processing_log.append("Applied bias and flat calibrations with uncertainty propagation")
-                
-                # Detect cosmic rays
-                from astropy.nddata import CCDData
-                cr_mask = detect_cosmic_rays(
-                    CCDData(calibrated_science.data, unit=calibrated_science.unit),
-                    readnoise=self.config['detector']['readnoise'],
-                    gain=self.config['detector']['gain']
-                )
-                cosmic_ray_fraction = cr_mask.sum() / cr_mask.size
-                logger.info(f"    Cosmic rays: {cosmic_ray_fraction:.3f}")
-                processing_log.append(f"Detected cosmic rays: {cosmic_ray_fraction:.3f}")
-                
-                # Create Spectrum2D with proper variance from calibrated data
-                from .models import Spectrum2D
-                
-                # Extract variance from calibrated CCDData
-                if calibrated_science.uncertainty is not None:
-                    variance = calibrated_science.uncertainty.array ** 2
-                else:
-                    # Fallback to Poisson approximation if uncertainty not computed
-                    variance = np.maximum(calibrated_science.data, 0) * science_frame.gain / science_frame.gain**2
-                
-                spectrum_2d = Spectrum2D(
-                    data=calibrated_science.data,
-                    variance=variance,
-                    source_frame=science_frame,
-                    cosmic_ray_mask=cr_mask
-                )
-                
-                # Detect traces
-                traces = detect_traces_cross_correlation(
-                    spectrum_2d.data,
-                    expected_fwhm=self.config.get('expected_fwhm', 4.0),
-                    max_traces=self.config.get('max_traces', 5)
-                )
-                logger.info(f"    Detected {len(traces)} traces")
-                processing_log.append(f"Detected {len(traces)} traces")
-                
-                if len(traces) == 0:
-                    logger.warning(f"    No traces detected, skipping")
-                    continue
-                
-                # Estimate and subtract sky
-                sky_background = estimate_sky_background(
-                    spectrum_2d.data,
-                    traces,
-                    sky_buffer=self.config.get('sky_buffer', 30)
-                )
-                spectrum_2d.data -= sky_background
-                processing_log.append("Subtracted sky background")
-                
-                # Extract spectra
-                spectra_1d = []
-                for i, trace in enumerate(traces):
-                    logger.info(f"    Extracting trace {i+1}/{len(traces)}...")
-                    
-                    # Fit spatial profile
-                    trace.fit_profile(spectrum_2d.data)
-                    
-                    # Extract optimally
-                    spectrum_1d = extract_optimal(
-                        spectrum_2d.data,
-                        spectrum_2d.variance,
-                        trace
-                    )
-                    
-                    # Apply wavelength solution
-                    from .wavelength.apply import apply_wavelength_to_spectrum
-                    spectrum_1d = apply_wavelength_to_spectrum(
-                        spectrum_1d,
-                        default_solution
-                    )
-                    
-                    # Add metadata
-                    spectrum_1d.meta['wavelength_rms'] = default_solution.rms_residual
-                    spectrum_1d.meta['trace_id'] = i
-                    
-                    spectra_1d.append(spectrum_1d)
-                    processing_log.append(f"Extracted trace {i+1}: SNR={trace.snr_estimate:.1f}")
-                
-                # Step 7: Compute quality metrics
-                logger.info("    Computing quality metrics...")
-                quality_metrics = QualityMetrics()
-                quality_metrics.compute(spectra_1d[0], spectrum_2d)
-                logger.info(f"    Grade: {quality_metrics.overall_grade}, SNR: {quality_metrics.median_snr:.1f}")
-                processing_log.append(f"Quality: {quality_metrics.overall_grade}")
-                
-                # Step 8: Generate diagnostic plots
-                logger.info("    Generating diagnostic plots...")
-                base_name = science_frame.file_path.stem
-                diagnostic_plots = {}
-                
-                # 2D spectrum
-                plot_path = self.output_dir / 'diagnostic_plots' / f"{base_name}_2d.png"
-                plot_2d_spectrum(spectrum_2d, plot_path, title=base_name)
-                diagnostic_plots['2d_spectrum'] = plot_path
-                
-                # Wavelength residuals
-                plot_path = self.output_dir / 'diagnostic_plots' / f"{base_name}_wavelength.png"
-                plot_wavelength_residuals(default_solution, plot_path)
-                diagnostic_plots['wavelength'] = plot_path
-                
-                # Extraction profile
-                plot_path = self.output_dir / 'diagnostic_plots' / f"{base_name}_profile.png"
-                plot_extraction_profile(traces[0], spectrum_2d, plot_path)
-                diagnostic_plots['profile'] = plot_path
-                
-                # Sky subtraction
-                plot_path = self.output_dir / 'diagnostic_plots' / f"{base_name}_sky.png"
-                plot_sky_subtraction(spectrum_2d, sky_background, plot_path)
-                diagnostic_plots['sky'] = plot_path
-                
-                processing_log.append("Generated diagnostic plots")
-                
-                # Step 9: Create ReducedData
-                reduced_data = ReducedData(
-                    source_frame=science_frame,
-                    spectrum_2d=spectrum_2d,
-                    spectra_1d=spectra_1d,
-                    diagnostic_plots=diagnostic_plots,
-                    processing_log=processing_log,
-                    quality_metrics=quality_metrics
-                )
-                
-                # Step 10: Save to disk
-                logger.info("    Saving reduced data...")
-                reduced_data.save_to_disk(self.output_dir)
-                
-                reduced_data_list.append(reduced_data)
-                logger.info(f"  ✓ {science_frame.file_path.name} complete")
-            
-            logger.info("=" * 60)
-            logger.info(f"PIPELINE COMPLETE: {len(reduced_data_list)} spectra reduced")
-            logger.info("=" * 60)
-            
-            return reduced_data_list
-        
-        except CriticalPipelineError as e:
-            logger.error(f"CRITICAL ERROR: {e}")
-            raise
-        except Exception as e:
-            logger.error(f"Unexpected error: {e}", exc_info=True)
-            raise CriticalPipelineError(f"Pipeline failed: {e}") from e
+            files = {k: sorted(v) for k, v in discover_fits_files(self.input_dir).items()}
+        except (FileNotFoundError, ValueError) as exc:
+            raise CriticalPipelineError(str(exc)) from exc
+        for kind, need in (('bias', 3), ('flat', 1), ('arc', 1), ('science', 1)):
+            if len(files[kind]) < need:
+                raise CriticalPipelineError(f"Missing calibration or science data: {len(files[kind])} "
+                                            f"{kind} frames found, need {need}")
+        science = [p for p in files['science'] if self.science is None or p.stem in self.science]
+        if not science:
+            raise CriticalPipelineError(f"No science frame matches {sorted(self.science)}")
+        logger.info("Input: " + ", ".join(f"{len(v)} {k}" for k, v in files.items()))
+
+        det = self.config['detector']
+        bias = np.median([fits.getdata(p).astype(float) for p in files['bias']], axis=0)
+        flats = [self._bias_subtracted(p, bias) for p in files['flat']]
+        flat = build_flat_response(flats, saturation=det['flat_saturate'])
+        fits.writeto(self.output_dir / 'calibrations' / 'master_bias.fits', bias.astype('f4'), overwrite=True)
+        fits.writeto(self.output_dir / 'calibrations' / 'flat_response.fits', flat.response.astype('f4'), overwrite=True)
+        frac = flat.saturated[:, flat.geometry.col_min:flat.geometry.col_max + 1].mean()
+        logger.info(f"Slit columns {flat.geometry.col_min}-{flat.geometry.col_max}; "
+                    f"{100 * frac:.0f}% of the flat is saturated")
+        arcs = [(self._mid_exposure(p), p) for p in files['arc']]
+        return [self._reduce_frame(p, bias, flat, arcs) for p in science]
+
+    @staticmethod
+    def _bias_subtracted(path: Path, bias: np.ndarray) -> np.ndarray:
+        return subtract_bias(fits.getdata(path), bias, fits.getheader(path))
+
+    @staticmethod
+    def _mid_exposure(path: Path) -> float:
+        """Mid-exposure time (MJD, header time scale)."""
+        from astropy.time import Time
+        h = fits.getheader(path)
+        return Time(h['DATE-OBS']).mjd + 0.5 * h['EXPTIME'] / 86400.0
+
+    def _reduce_frame(self, path: Path, bias, flat, arcs) -> FrameResult:
+        name, det, ext = path.stem, self.config['detector'], self.config['extraction']
+        logger.info(f"--- {name}")
+        frame = calibrate_frame(fits.getdata(path), bias, flat, fits.getheader(path), gain=det['gain'],
+                                readnoise=det['readnoise'], saturation=det['saturate'])
+        cr_cfg = self.config['calibration']['cosmic_rays']
+        counts = CCDData(frame.data * frame.response + frame.pedestal, unit='electron')
+        cr = detect_cosmic_rays(counts, sigma_clip=cr_cfg['sigma_clip'], contrast=cr_cfg['contrast'],
+                                max_iterations=cr_cfg['max_iterations'], gain=1.0, readnoise=det['readnoise'])
+        mask = cr | frame.mask
+        logger.info(f"Cosmic rays: {100 * cr.mean():.1f}% of pixels")
+
+        t_mid = self._mid_exposure(path)
+        arc_path = min(arcs, key=lambda a: abs(a[0] - t_mid))[1]
+        arc = self._bias_subtracted(arc_path, bias)
+
+        cfg = FindObjConfig.from_dict(self.config)
+        # Tilt from the frame's own sky lines; the arc is offset by flexure (002 research F9)
+        try:
+            tilt = fit_tilt_model(frame.data, flat.geometry, source='sky')
+        except ValueError as exc:
+            logger.warning(f"Tilt from sky lines failed ({exc}); using the arc")
+            tilt = fit_tilt_model(arc, flat.geometry, source='arc')
+        fo = find_objects_single(frame.data, frame.variance, mask, geometry=flat.geometry, tilt=tilt,
+                                 config=cfg, readnoise=det['readnoise'])
+        result = FrameResult(path, fo.status, findobj=fo)
+        result.files.append(self.output_dir / 'reduced_2d' / f"{name}_candidates.ecsv")
+        fo.to_table().write(result.files[-1], overwrite=True)
+
+        traces = select_traces(fo.traces, fo.candidates, min_z=ext['min_z'])
+        logger.info(f"{fo.status}: {len(traces)} continuum objects to extract, {len(fo.candidates)} candidates")
+        if not traces:
+            logger.warning(f"{name}: nothing extracted (best z={fo.best_z:.1f} at column {fo.best_x:.0f})")
+            return result
+        for t in traces:
+            others = [o for o in traces if o is not t]
+            obj = extract_object(frame, fo.sky.model, mask, t, others, arc,
+                                 aperture_width=ext['aperture_width'], arc_order=self.config['wavelength']['poly_order'])
+            result.spectra.append(obj)
+            logger.info(f"  column {obj.meta['TRCX']:.0f}: z={obj.meta['TRCZ']}, median S/N/px={obj.meta['MEDSNR']}, "
+                        f"FWHM={obj.meta['PROFFWHM']} px, arc RMS={obj.meta['WAVERMS']} A, "
+                        f"sky RMS={obj.meta['SKYRMS']} A ({obj.meta['SKYNLIN']} lines)")
+        self._write(result, frame, fo, mask, arc_path)
+        return result
+
+    def _write(self, result: FrameResult, frame, fo, mask, arc_path: Path) -> None:
+        """1D spectra (FITS table), sky-subtracted 2D frame and QA figures."""
+        from .quality.spectrum_plots import plot_2d, plot_arc_solution, plot_spectra, use_project_style
+        name, head = result.path.stem, fits.getheader(result.path)
+        prov = dict(OBJNAME=head.get('OBJNAME', ''), SRCFILE=result.path.name, ARCFILE=arc_path.name,
+                    DATEOBS=head['DATE-OBS'], EXPTIME=head['EXPTIME'], AIRMASS=head.get('AIRMASS', 0.0),
+                    GAIN=self.config['detector']['gain'], RDNOISE=self.config['detector']['readnoise'])
+        for obj in result.spectra:
+            out = self.output_dir / 'spectra_1d' / f"{name}_x{obj.meta['TRCX']:04.0f}.fits"
+            obj.table.meta.update(prov)
+            obj.table.write(out, overwrite=True)
+            result.files.append(out)
+        out = self.output_dir / 'reduced_2d' / f"{name}_skysub.fits"
+        hdr = fits.Header({k: v for k, v in prov.items()})
+        fits.HDUList([fits.PrimaryHDU(header=hdr),
+                      fits.ImageHDU((frame.data - fo.sky.model).astype('f4'), name='SKYSUB'),
+                      fits.ImageHDU(frame.model_variance(fo.sky.model).astype('f4'), name='VARIANCE'),
+                      fits.ImageHDU(fo.sky.model.astype('f4'), name='SKY'),
+                      fits.ImageHDU(mask.astype('u1'), name='MASK')]).writeto(out, overwrite=True)
+        result.files.append(out)
+        use_project_style()
+        plots = self.output_dir / 'diagnostic_plots'
+        plot_spectra(result.spectra, plots / f"{name}_spectra.png", name)
+        plot_2d(frame.data - fo.sky.model, mask, result.spectra, plots / f"{name}_2d.png", name)
+        plot_arc_solution(result.spectra[0], plots / f"{name}_arc.png", f"{name} ({arc_path.stem})")
+        result.files += [plots / f"{name}_{k}.png" for k in ('spectra', '2d', 'arc')]

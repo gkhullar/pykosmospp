@@ -5,6 +5,8 @@
 
 ## Summary
 
+> **2026-12-29**: object finding (001 US2, FR-005, research §1–§2 detection parts) moved to feature **002-faint-trace-detection**. Constitution is now v1.2.0 (upstream check, KOSMOS detector conventions, injection-recovery, no skipped tests). Re-run the Constitution Check below against v1.2.0 before any further 001 implementation.
+
 Build a spectroscopic reduction pipeline for APO-KOSMOS longslit observations that extracts faint galaxy spectra with robust wavelength calibration. The pipeline improves upon existing pyKOSMOS by implementing interactive trace selection, iterative AB subtraction, customizable spatial/spectral binning, and comprehensive quality validation at each reduction stage. Technical approach follows Massey/PypeIt methodology using physics-validated packages (astropy, specutils, scipy) with matplotlib-based interactive visualizations for trace selection and quality assessment.
 
 ## Technical Context

@@ -1,44 +1,42 @@
 .. _api_calibration:
 
-==================
-Calibration Module
-==================
+===========
+Calibration
+===========
 
-The calibration module handles master calibration frame creation and cosmic ray detection.
+From raw frames to flat-fielded electrons.
 
-.. automodule:: pykosmospp.calibration
+Detector calibration
+====================
+
+.. automodule:: pykosmospp.calibration.detector
    :members:
-   :undoc-members:
    :show-inheritance:
 
-Combine Submodule
-=================
-
-.. automodule:: pykosmospp.calibration.combine
-   :members:
-   :undoc-members:
-   :show-inheritance:
-
-Bias Submodule
-==============
-
-.. automodule:: pykosmospp.calibration.bias
-   :members:
-   :undoc-members:
-   :show-inheritance:
-
-Flat Submodule
-==============
-
-.. automodule:: pykosmospp.calibration.flat
-   :members:
-   :undoc-members:
-   :show-inheritance:
-
-Cosmic Ray Submodule
-=====================
+Cosmic rays
+===========
 
 .. automodule:: pykosmospp.calibration.cosmic
    :members:
-   :undoc-members:
+   :show-inheritance:
+
+Frame combination (v0.2)
+========================
+
+.. automodule:: pykosmospp.calibration.combine
+   :members:
+   :show-inheritance:
+
+Bias checks (v0.2)
+==================
+
+.. automodule:: pykosmospp.calibration.bias
+   :members:
+   :show-inheritance:
+
+Flat checks (v0.2)
+==================
+
+.. automodule:: pykosmospp.calibration.flat
+   :members:
    :show-inheritance:

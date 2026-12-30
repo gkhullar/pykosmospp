@@ -129,7 +129,7 @@ def write_fits_with_provenance(ccd: CCDData, filepath: Path,
         raise FileExistsError(f"Output file exists: {filepath}. Use overwrite=True to replace.")
     
     # Add provenance to header
-    ccd.header['PIPEVER'] = ('0.1.0', 'Pipeline version')
+    ccd.header['PIPEVER'] = ('0.3.0.dev0', 'Pipeline version')
     ccd.header['PROCDATE'] = (datetime.now().isoformat(), 'Processing date')
     
     if processing_steps:

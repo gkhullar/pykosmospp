@@ -16,7 +16,8 @@ from typing import Literal, Optional
 def extract_optimal(data_2d: np.ndarray,
                    variance_2d: np.ndarray,
                    trace,  # Type: Trace
-                   aperture_width: int = 10) -> Spectrum1D:
+                   aperture_width: int = 10,
+                   mask: Optional[np.ndarray] = None) -> Spectrum1D:
     """
     Optimal extraction of 1D spectrum from 2D data.
     
@@ -36,11 +37,15 @@ def extract_optimal(data_2d: np.ndarray,
         Trace object with spatial profile
     aperture_width : int, optional
         Extraction aperture width (default: 10)
+    mask : np.ndarray, optional
+        True = bad pixel (cosmic ray, saturated). Rows where less than half of
+        the profile is usable are returned as NaN.
         
     Returns
     -------
     Spectrum1D
-        Extracted 1D spectrum with wavelength axis if available
+        Extracted 1D spectrum (total flux in the profile) with wavelength axis
+        if available
         
     References
     ----------    Horne, K. 1986, PASP, 98, 609
@@ -77,28 +82,25 @@ def extract_optimal(data_2d: np.ndarray,
         # Evaluate spatial profile at these positions
         profile_weights = trace.spatial_profile.evaluate(x_positions)
         
-        # Normalize profile (sum to 1)
+        # Profile: non-negative, sums to 1 over the aperture (Horne 1986)
+        profile_weights = np.clip(profile_weights, 0, None)
         if profile_weights.sum() > 0:
-            profile_weights /= profile_weights.sum()
+            profile_weights = profile_weights / profile_weights.sum()
         else:
-            # Fallback to uniform weights
             profile_weights = np.ones_like(profile_weights) / len(profile_weights)
-        
-        # Optimal extraction weights (profile^2 / variance)
-        # Per Horne 1986 equation
-        optimal_weights = profile_weights**2 / (var_row + 1e-10)
-        
-        # Normalize weights
-        weight_sum = optimal_weights.sum()
-        if weight_sum > 0:
-            optimal_weights /= weight_sum
-        
-        # Extract flux (weighted sum)
-        flux[y_idx] = np.sum(data_row * optimal_weights)
-        
-        # Propagate variance
-        # Variance of weighted sum: sum(w^2 * var)
-        variance[y_idx] = np.sum(optimal_weights**2 * var_row)
+
+        good = np.isfinite(data_row) & np.isfinite(var_row) & (var_row > 0)
+        if mask is not None:
+            good &= ~mask[y_idx, x_start:x_end]
+        if profile_weights[good].sum() < 0.5:
+            flux[y_idx] = variance[y_idx] = np.nan
+            continue
+
+        # Horne (1986) eqs. 8-9: f = sum(P D / V) / sum(P^2 / V), var = 1 / sum(P^2 / V)
+        pg, vg = profile_weights[good], var_row[good]
+        denom = np.sum(pg**2 / vg)
+        flux[y_idx] = np.sum(pg * data_row[good] / vg) / denom
+        variance[y_idx] = 1.0 / denom
     
     # Create Spectrum1D
     if trace.wavelength_solution is not None:

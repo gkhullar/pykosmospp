@@ -4,7 +4,12 @@
 Interactive Tutorial Notebook
 =============================
 
-This comprehensive tutorial demonstrates the complete pyKOSMOS++ spectroscopic reduction workflow through an interactive Jupyter notebook.
+.. note::
+
+   The notebook was written for v0.2 and calls the individual v0.2 functions step by step. It is useful as
+   an introduction to the data; for science reductions use the pipeline as described in :doc:`../quickstart`.
+
+This tutorial demonstrates the complete pyKOSMOS++ spectroscopic reduction workflow through an interactive Jupyter notebook.
 
 The tutorial covers:
 
@@ -20,14 +25,14 @@ The tutorial covers:
 Tutorial Notebook
 =================
 
-.. nbsphinx:: ../../../examples/tutorial.ipynb
+View it on GitHub: `examples/tutorial.ipynb <https://github.com/gkhullar/pykosmospp/blob/main/examples/tutorial.ipynb>`_
 
 Additional Resources
 ====================
 
 * :ref:`quickstart` - Quick 5-minute reduction guide
-* :ref:`user_guide_cli` - Command-line interface reference
-* :ref:`user_guide_python_api` - Python API documentation
+* :ref:`cli_reference` - Command-line interface reference
+* :ref:`python_api` - Python API documentation
 * :ref:`troubleshooting` - Common issues and solutions
 
 Download

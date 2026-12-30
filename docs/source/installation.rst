@@ -112,6 +112,11 @@ Dependencies
     numpy >= 1.23       # Array operations
     matplotlib >= 3.6   # Visualization
     pyyaml >= 6.0       # Configuration parsing
+    dtw-python >= 1.3   # Arc-line matching (v0.2 functions)
+    astroscrappy >= 1.1 # Cosmic rays
+    astroML >= 1.0      # Figure style
+
+The figures use LaTeX text, so a TeX distribution is needed.
 
 **Development Dependencies** (optional)
 
@@ -141,22 +146,11 @@ Check that pyKOSMOS is correctly installed:
     # Test import
     python -c "import pykosmospp; print('Installation successful!')"
 
-    # Run test suite (if dev dependencies installed)
+    # Run the test suite (if dev dependencies are installed)
     pytest tests/
 
-Expected output for tests::
-
-    ============================= test session starts ==============================
-    collected 43 items
-
-    tests/test_bias.py ....                                                  [ 9%]
-    tests/test_cosmic.py .                                                   [ 11%]
-    tests/test_flat.py .....                                                 [ 23%]
-    tests/test_wavelength.py ...........                                     [ 48%]
-    tests/test_extraction.py ............                                    [ 76%]
-    tests/test_quality.py ..........                                         [100%]
-
-    ========================== 37 passed, 6 skipped in 2.34s =======================
+Some older tests are known to fail. They are listed in
+`KNOWN_ISSUES.md <https://github.com/gkhullar/pykosmospp/blob/main/KNOWN_ISSUES.md>`_.
 
 
 Platform-Specific Notes
@@ -325,5 +319,5 @@ Next Steps
 ----------
 
 * :doc:`quickstart` - Run your first reduction in 5 minutes
-* :doc:`tutorial` - Complete tutorial notebook
+* :doc:`tutorials/interactive_tutorial` - Tutorial notebook
 * :doc:`user_guide/configuration` - Configure pipeline parameters

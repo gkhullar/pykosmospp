@@ -1,8 +1,42 @@
 <!--
 SYNC IMPACT REPORT
 ==================
-Version Change: 1.0.0 → 1.1.0
-Last Amendment: 2025-12-22
+Version Change: 1.1.0 → 1.2.0
+Last Amendment: 2026-12-29
+
+Changes in v1.2.0 (MINOR — principles expanded, one principle added):
+- II. Spectroscopy Standards Alignment: added "Reference Versions & Upstream Check".
+  Reference pipelines are pinned (PypeIt 3.0.x, pyKOSMOS 0.3.8 / specreduce 1.4.x).
+  Every new feature must re-check upstream release notes BEFORE /speckit.plan.
+  PypeIt 3.0 parameter vocabulary (FindObjPar / SkySubPar / ExtractionPar) is canonical.
+- IV. Modular Pipeline Architecture: added "KOSMOS Detector Conventions" (axis order,
+  wavelength direction, measured 2026-12-29 from arcs + night-sky lines). Added
+  src/validation/ to the structure.
+- V. Scientific Validation: injection-recovery is now the MANDATORY independent test
+  for any detection or extraction feature. One canonical S/N definition (S/N_opt).
+  Real-data fixtures must have human-marked ground truth.
+- NEW VII. Test Integrity — No Skipped Tests: skip/skipif/xfail/importorskip and
+  commented-out assertions are forbidden; enforced by tests/conftest.py.
+- Development Workflow gates updated (upstream check, injection-recovery, no-skip,
+  user-story checkpoint must pass its end-to-end test).
+
+Templates Requiring Updates:
+✅ plan-template.md - Constitution Check lists all v1.2.0 gates explicitly
+✅ spec-template.md - Independent Test requires injection-recovery for detection/extraction
+✅ tasks-template.md - Tests are mandatory (not optional); no skips; checkpoints gated
+✅ specs/001-galaxy-spec-pipeline/* - US2, research §1/§2 superseded by 002
+✅ specs/002-faint-trace-detection/* - created under v1.2.0
+✅ .specify/memory/learning-resources-catalog.md - PypeIt 3.0 + pyKOSMOS 0.3.8 references
+
+Follow-up TODOs:
+- 001 debt: the 44 skip markers removed under VII surface as honest failures, tracked
+  in KNOWN_ISSUES.md until fixed. No release until zero failures (Principle V).
+- User to hand-mark ground-truth traces on real KOSMOS frames (002 task T012).
+
+Commit Message:
+docs: constitution v1.2.0 — upstream check, detector conventions, injection-recovery, no skipped tests
+
+---- Previous report (v1.0.0 → v1.1.0, 2025-12-22) ----
 
 Changes in v1.1.0 (MINOR):
 - Added VI. Learning Resources & Reference Materials section
@@ -64,6 +98,13 @@ Code patterns, terminology, and algorithms MUST align with established spectrosc
 
 **Rationale:** Consistency with established pipelines enables cross-validation of results, simplifies code review by domain experts, and facilitates community adoption. Spectroscopy has well-established best practices that should be preserved.
 
+**Reference Versions & Upstream Check (added v1.2.0):**
+
+- Pinned reference versions: **PypeIt 3.0.x** (object finding, sky subtraction, extraction vocabulary and order of operations) and **pyKOSMOS 0.3.8** / **specreduce 1.4.x** (KOSMOS-specific conventions; `pk.trace` is a wrapper around `specreduce.tracing.FitTrace`).
+- Parameter names MUST follow PypeIt 3.0 `FindObjPar`, `SkySubPar` and `ExtractionPar` where an equivalent exists (e.g. `snr_thresh`, `find_fwhm`, `find_trim_edge`, `find_min_max`, `find_negative`, `maxnumber_sci`, `skip_second_find`, `skip_final_global`, `trace_npoly`, `trace_maxdev`, `trace_maxshift`, `trace_min_max`, `use_std_trace`, `bspline_spacing`, `sky_sigrej`, `local_maskwidth`, `boxcar_radius`). KOSMOS-specific extensions MUST be documented as extensions in the feature's config contract.
+- **Upstream check gate:** before `/speckit.plan` of any feature, read the release notes of the pinned reference pipelines since the last recorded check, record relevant changes in the feature's research.md ("Upstream Check" section with date and versions), and update `learning-resources-catalog.md`. KOSMOS is not a supported PypeIt instrument (as of 3.0.1); PypeIt is a reference and optional validation oracle, not a runtime dependency.
+- Determinism (adopted from PypeIt 3.0): identical inputs, configuration and random seeds MUST give identical outputs (no thread-count or solver-dependent results).
+
 ### III. Data Provenance & Reproducibility
 
 Every processed data product MUST carry complete provenance: input files, processing steps, software versions, and parameters. Any scientist must be able to reproduce results from raw data.
@@ -91,8 +132,18 @@ src/
 ├── wavelength/         # Arc line identification, wavelength solution
 ├── flux_calibration/   # Standard star flux calibration
 ├── combination/        # Multi-exposure combining, cosmic ray rejection
+├── validation/         # Injection-recovery framework, synthetic KOSMOS frames (added v1.2.0)
 └── io/                # FITS I/O, header management
 ```
+
+**KOSMOS Detector Conventions (added v1.2.0; MUST be used by all modules):**
+
+- Arrays are indexed `data[row, col]`. **Rows = spectral (dispersion) axis** (FITS NAXIS2, 4096 px). **Columns = spatial axis along the slit** (FITS NAXIS1, 2148 px). Dispersion is always vertical ("up–down", north–south on the displayed image).
+- **Wavelength DECREASES with increasing row index.** Measured 2026-12-29 on `data_tests/arcs/arc.00{23,27,30}.fits` (red disperser, `SLIT='2.0-low'`): all three arcs cross-correlate with the pyKOSMOS `NeRed2.0-low` template at zero lag without flipping; row 0 ≈ 9030 Å, row 4095 ≈ 4950 Å, dispersion ≈ −1.03 Å/px. Confirmed independently with night-sky lines (5577, 5890, 6300, 6364, 6864, 7341 Å) on `science.0025.fits`. Displayed with `origin='lower'` (ds9 convention) blue is at the top, red at the bottom. Code MUST NOT assume wavelength increases with pixel index; the wavelength solution carries the sign.
+- A trace is the spatial (column) position as a function of row: `x_trace(row)`. Trace coordinates are 0-based pixel centres in the untrimmed frame unless a module documents otherwise.
+- Illuminated slit region is measured per night from the flat (2025-02-01 data: columns 446–1682, ≈1237 px ≈ 6′ at 0.29″/px). It MUST NOT be hard-coded.
+- Sky/arc lines are curved across the slit (measured 10–18 rows peak-to-peak "smile" across the slit on 2025-02-01). Any sky model that assumes lines are parallel to rows is invalid for single-frame reductions.
+- Dither (A/B) offsets are along the spatial axis. KOSMOS headers contain `ARCOFFX/Y`, `BOREOFFX/Y` but no nod-position keyword (`NODPOS` is absent); pairing MUST NOT rely on it.
 
 **Requirements:**
 
@@ -121,11 +172,19 @@ Unit tests MUST include physics validation cases, not just code coverage. Tests 
 - Generate synthetic spectra with known properties
 - Test edge cases (faint sources, saturated lines, bad columns)
 
+**Injection-recovery (added v1.2.0; MANDATORY for detection and extraction features):**
+
+- Every user story that detects, traces or extracts sources MUST define its Independent Test as an injection-recovery experiment: synthetic sources with known properties are injected into (a) synthetic KOSMOS frames and (b) real KOSMOS frames at empty slit positions, in both single-frame and A/B-dithered configurations, and the pipeline's recovery is measured.
+- Canonical signal-to-noise definition for injections: **S/N_opt = sqrt( Σ_i s_i² / V_i )**, summed over all pixels of ONE exposure, where s_i is the injected model signal (e⁻) and V_i the total pixel variance (sky + source + read noise²). This is the maximum achievable (matched-filter) S/N for that source in that exposure. All completeness thresholds are quoted in S/N_opt.
+- Required outputs: completeness vs S/N_opt per source class, false positives per frame (measured on blank frames), position bias and scatter, trace RMS. Success criteria in the spec MUST be stated in these terms.
+- Injection experiments MUST be deterministic (fixed seeds) and run in two tiers: a fast tier executed by pytest on every run, and a full grid executed by a CLI command whose results are committed as a report.
+- Real-data fixtures used as ground truth MUST carry human-marked truth (positions, classes) recorded in a versioned file. Algorithm output MUST NOT be used as its own ground truth.
+
 **Rationale:** Spectroscopy is physics, not just software. Tests must validate that wavelength solutions are accurate, flux is conserved, and errors are properly propagated. Code that executes without error but produces wrong wavelengths is worse than code that crashes.
 
 ## Learning Resources & Reference Materials
 
-Developers implementing spectroscopic reduction features MUST consult the reference materials in `/Users/gkhullar/Desktop/projects/UWashington/apo/reductions/` (parent directory) for physics background, algorithm details, and worked examples.
+Developers implementing spectroscopic reduction features MUST consult the reference materials in the parent directory of the repository for physics background, algorithm details, and worked examples.
 
 **Required reference materials:**
 
@@ -156,6 +215,23 @@ Developers implementing spectroscopic reduction features MUST consult the refere
 - FOR documentation: Cite specific notebooks/resources that guided implementation decisions
 
 **Rationale:** Spectroscopic reduction is a mature field with established best practices. The notebooks and resources directory contains domain expertise accumulated from prior reductions, published algorithms, and community standards. Reinventing algorithms without consulting these materials risks producing incorrect results. The notebooks serve as living documentation showing how physics translates to code.
+
+## Test Integrity
+
+### VII. No Skipped Tests (added v1.2.0)
+
+A test either runs and passes, or runs and fails visibly. Hiding failures is forbidden.
+
+**Forbidden:** `@pytest.mark.skip`, `@pytest.mark.skipif`, `@pytest.mark.xfail`, runtime `pytest.skip()` / `pytest.xfail()`, `pytest.importorskip()`, `try/except` blocks that turn assertion or API errors into passes or skips, and commented-out assertions.
+
+**Required:**
+
+- `tests/conftest.py` enforces this rule: collection fails if any skip/xfail marker is present, and any runtime skip is reported as a failure.
+- A test that cannot pass stays failing and is tracked in `KNOWN_ISSUES.md` with an owner and target task ID. A test may be deleted only when it tests superseded behaviour, and the deleting task MUST name the replacement test.
+- Expensive validation (e.g. the full injection-recovery grid) is a CLI command, not a conditionally skipped pytest test.
+- A user-story checkpoint in tasks.md is complete only when that story's end-to-end test passes.
+
+**Rationale:** In v0.2.1, 44 skip markers turned 58 tests into silent skips, which hid that the end-to-end pipeline could not run trace detection at all. A skipped test is a false statement of health.
 
 ## Technology Stack Constraints
 
@@ -193,12 +269,20 @@ Developers implementing spectroscopic reduction features MUST consult the refere
 - [ ] All dependencies listed in plan.md are from approved package list
 - [ ] No custom wavelength/flux algorithms without explicit justification
 - [ ] Modular architecture matches principle IV structure
+- [ ] Upstream check recorded in research.md (principle II; date + PypeIt/pyKOSMOS versions read)
+- [ ] KOSMOS Detector Conventions restated in plan.md and respected by data-model.md (principle IV)
+- [ ] Every detection/extraction user story has an injection-recovery Independent Test with S/N_opt-based success criteria (principle V)
+- [ ] Real-data ground-truth fixtures identified and their human marking scheduled (principle V)
+- [ ] Relevant notebooks/resources consulted and cited (principle VI)
 
 **Pre-commit (during /speckit.implement):**
 
 - [ ] Each module has physics validation tests (principle V)
 - [ ] FITS headers include provenance fields (principle III)
 - [ ] Code follows terminology from pyKOSMOS/PypeIt (principle II)
+- [ ] Zero skipped/xfailed tests; full suite run before commit (principle VII)
+- [ ] Fast injection-recovery tier passes for affected stories (principle V)
+- [ ] Results deterministic for fixed inputs and seeds (principle II)
 
 **Violation handling:**
 
@@ -242,4 +326,4 @@ This constitution supersedes all other development practices for the pyKOSMOS sp
 - Constitution principles take precedence over convenience or development speed
 - When in doubt, reference pyKOSMOS or PypeIt as canonical examples
 
-**Version**: 1.1.0 | **Ratified**: 2025-12-22 | **Last Amended**: 2025-12-22
+**Version**: 1.2.0 | **Ratified**: 2025-12-22 | **Last Amended**: 2026-12-29

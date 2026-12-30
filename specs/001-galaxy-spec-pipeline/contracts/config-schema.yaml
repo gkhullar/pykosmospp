@@ -94,6 +94,10 @@ calibration:
 # ----------------------------------------------------------------------------
 # Trace Detection
 # ----------------------------------------------------------------------------
+# ⛔ DEPRECATED (2026-12-29): trace_detection.* is superseded by the findobj/trace/skysub/tilt/ab
+# sections in specs/002-faint-trace-detection/contracts/findobj-config.yaml (PypeIt 3.0 names).
+# Keys below are accepted as deprecated aliases: min_snr->findobj.snr_thresh,
+# max_traces->findobj.maxnumber_sci, expected_fwhm->findobj.find_fwhm.
 trace_detection:
   # Minimum SNR for a trace to be detected
   # Lower values detect fainter sources but increase false positives

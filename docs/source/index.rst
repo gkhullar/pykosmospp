@@ -3,12 +3,10 @@
 pyKOSMOS++ Documentation
 ========================
 
-**pyKOSMOS++** is an AI-assisted spectroscopic reduction pipeline for APO-KOSMOS longslit observations.
+**pyKOSMOS++** reduces longslit spectra from KOSMOS on the APO 3.5 m telescope, from raw frames to
+wavelength-calibrated 1D spectra. It is built for faint galaxies, and developed with AI assistance from written specifications.
 
 **Author:** Gourav Khullar
-
-**pyKOSMOS++** is an AI-assisted spectroscopic reduction pipeline for APO-KOSMOS longslit observations built with modern spec-driven development and LLM assistance. 
-It automates the workflow from raw CCD images to wavelength-calibrated 1D spectra with quality assessment.
 
 **Built Upon pyKOSMOS**
 
@@ -25,34 +23,25 @@ and follows spectroscopic reduction standards established by pyKOSMOS and its pr
    :alt: License
    :target: https://opensource.org/licenses/MIT
 
-Key Features
+What it does
 ------------
 
-**Automated Calibration**: Master bias and flat creation with validation
+* Calibrates the detector, including overscan, scattered light and saturated flats
+* Finds faint traces and models the sky together, tested with artificial sources
+* Extracts each object with optimal weights and realistic errors
+* Gives every trace its own wavelength solution, corrected with night-sky lines
+* Identifies each trace on a Legacy Surveys image
+* Separates close neighbours and combines exposures
 
-**Wavelength Calibration**: Arc line detection, catalog matching, and polynomial fitting (RMS <0.2Å)
+Version 0.3 is a rebuild. See :doc:`changelog` for what changed and what has not been tested.
 
-**Trace Detection**: Cross-correlation with Gaussian templates for robust trace identification
-
-**Optimal Extraction**: Variance-weighted extraction with cosmic ray rejection
-
-**Quality Assessment**: SNR computation, profile consistency, and grading (Excellent/Good/Fair/Poor)
-
-**Batch Processing**: Automated pipeline for multiple observations
-
-**Interactive Mode**: Visual trace selection and parameter tuning
-
-**Comprehensive Documentation**: Tutorial notebook, user guides, and API reference
-
-
-Quick Links
+Quick links
 -----------
 
-* :doc:`installation` - Get started in 5 minutes
-* :doc:`quickstart` - Run your first reduction
-* :doc:`tutorial` - Complete workflow walkthrough
-* :doc:`api/index` - Full API reference
-* `GitHub Repository <https://github.com/gkhullar/pykosmospp>`_
+* :doc:`quickstart`
+* :doc:`algorithms/slit_identification`
+* :doc:`user_guide/output_products`
+* `GitHub repository <https://github.com/gkhullar/pykosmospp>`_
 
 .. toctree::
    :maxdepth: 2
@@ -78,10 +67,12 @@ Quick Links
    :caption: API Reference
    :hidden:
 
+   api/pipeline
    api/calibration
    api/wavelength
    api/extraction
    api/quality
+   api/validation
    api/models
 
 .. toctree::
@@ -89,97 +80,45 @@ Quick Links
    :caption: Algorithms
    :hidden:
 
-   algorithms/trace_detection
-   algorithms/wavelength_fitting
-   algorithms/optimal_extraction
+   algorithms/calibration
    algorithms/cosmic_ray_detection
+   algorithms/trace_detection
+   algorithms/optimal_extraction
+   algorithms/wavelength_fitting
+   algorithms/slit_identification
 
 .. toctree::
    :maxdepth: 1
    :caption: Additional Resources
    :hidden:
 
+   changelog
    troubleshooting
    contributing
 
 
-Getting Started
+Getting started
 ---------------
 
-Installation
-^^^^^^^^^^^^
+.. code-block:: bash
 
-Install via pip from the repository root::
-
+    git clone https://github.com/gkhullar/pykosmospp.git
+    cd pykosmospp
     pip install -e .
+    kosmos-reduce data/ --output-dir reduced/
+    kosmos-reduce identify reduced/ --frame science.0001 --ra 150.0 --dec 2.0
 
-Or install with optional development dependencies::
+See :doc:`quickstart`.
 
-    pip install -e ".[dev,docs]"
+Workflow
+--------
 
-See :doc:`installation` for detailed instructions including conda environments.
-
-Basic Usage
-^^^^^^^^^^^
-
-Reduce a single observation directory::
-
-    from pykosmos_spec_ai.pipeline import PipelineRunner
-    from pathlib import Path
-
-    runner = PipelineRunner(
-        input_dir=Path("data/2024-01-15/galaxy_NGC1234"),
-        output_dir=Path("reduced_output"),
-        mode="batch"
-    )
-    
-    reduced_data_list = runner.run()
-
-See :doc:`quickstart` for a 5-minute introduction.
-
-
-Pipeline Workflow
------------------
-
-The pyKOSMOS++ pipeline follows standard spectroscopic reduction steps:
-
-1. **Calibration Creation**
-   
-   * Combine bias frames → Master Bias
-   * Combine flat frames → Master Flat (normalized)
-   * Validate calibration quality
-
-2. **Wavelength Calibration**
-   
-   * Detect arc emission lines
-   * Match lines to catalog (He-Ne-Ar)
-   * Fit Chebyshev polynomial (BIC order selection)
-   * Validate RMS residual <0.2Å
-
-3. **Trace Detection**
-   
-   * Cross-correlate with Gaussian templates
-   * Identify spectral traces (SNR ≥ 3σ)
-   * Fit spatial trace positions
-
-4. **Sky Subtraction**
-   
-   * Estimate background from sky regions (±30px buffer)
-   * Apply sigma-clipping (3σ)
-   * Subtract 2D sky model
-
-5. **Optimal Extraction**
-   
-   * Compute spatial profile
-   * Apply variance-weighted extraction
-   * Reject cosmic rays
-
-6. **Quality Assessment**
-   
-   * Compute SNR, wavelength RMS, profile consistency
-   * Assign grade: Excellent / Good / Fair / Poor
-   * Generate diagnostic plots
-
+1. **Calibrate**: bias, overscan, pedestal, flat, gain (:ref:`algorithm_calibration`)
+2. **Mask cosmic rays** (:ref:`algorithm_cosmic_ray_detection`)
+3. **Find objects and model the sky**, iterating (:ref:`algorithm_trace_detection`)
+4. **Extract** each object with optimal weights (:ref:`algorithm_optimal_extraction`)
+5. **Calibrate wavelengths** along each trace (:ref:`algorithm_wavelength_fitting`)
+6. **Identify** each trace on the sky (:ref:`slit_identification`)
 
 System Requirements
 -------------------
@@ -199,7 +138,8 @@ Core scientific libraries:
 * **specutils** ≥ 1.10 - Spectrum manipulation
 * **scipy** ≥ 1.10 - Signal processing, optimization
 * **numpy** ≥ 1.23 - Array operations
-* **matplotlib** ≥ 3.6 - Visualization
+* **matplotlib** ≥ 3.6 and **astroML** - Figures
+* **astroscrappy** ≥ 1.1 - Cosmic rays
 * **pyyaml** ≥ 6.0 - Configuration parsing
 
 See ``pyproject.toml`` for complete dependency list.

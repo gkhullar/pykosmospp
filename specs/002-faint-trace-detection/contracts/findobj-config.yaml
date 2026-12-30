@@ -1,0 +1,85 @@
+# Configuration contract — 002 Faint Trace Detection
+# Names follow PypeIt 3.0 FindObjPar / SkySubPar where an equivalent exists
+# ("pypeit:" gives the PypeIt name and default). Entries marked "extension: true"
+# are KOSMOS-specific. Deprecated 001 aliases are accepted with a warning.
+
+findobj:
+  detection_mode: bank          # extension. "pypeit" (single width, smoothed S/N) | "bank" (matched-filter bank). Final default set by benchmark T040 (research D4).
+  snr_thresh: 5.0               # pypeit: snr_thresh (default 10.0). z units. Continuum channel threshold.
+  candidate_thresh: 3.5         # extension. Sub-threshold candidates kept for A/B pairing and the viewer.
+  find_fwhm: [3.0, 5.0, 8.0, 12.0]  # pypeit: find_fwhm (scalar, default 5.0). A list = width bank (bank mode). A scalar in bank mode = one-width bank.
+  pypeit_fwhm: 5.0              # extension. Smoothing FWHM used by detection_mode=pypeit when find_fwhm is a list.
+  find_trim_edge: [5, 5]        # pypeit: find_trim_edge
+  find_min_max: null            # pypeit: find_min_max. [row_min, row_max] used for the continuum collapse; null = all rows.
+  maxnumber_sci: 10             # pypeit: maxnumber_sci. Applied to positives and negatives separately.
+  find_negative: null           # pypeit: find_negative. null = auto (True in A/B mode).
+  skip_second_find: false       # pypeit: skip_second_find
+  max_find_iter: 3              # extension. Passes S3–S5 before giving up on convergence (PypeIt does 2).
+  n_spec_blocks: 16             # extension. Spectral blocks for the bank statistic.
+  max_drift: 20.0               # extension. Max end-to-end trace drift searched (px).
+  clip_sigma: 5.0               # extension (PypeIt sigma-clips the collapse). |R|/sqrt(V) above this is excluded from the continuum collapse.
+  highpass_window: 301          # extension. Running-median window (px) along the slit, removes residual sky gradients (151 cost 3-5% of S/N in injection tests).
+  z_renormalize: true           # extension. Divide z by robust off-source scatter; recorded per width.
+  z_scale_flag: 1.5             # extension. Flag when the renormalisation scale exceeds this.
+  z_renorm_min: 1.1             # extension. Bank mode applies the scale only above this (MAD noise otherwise costs ~3% S/N); pypeit mode always rescales.
+  blend_sep_fwhm: 2.0           # extension. Candidates closer than this × FWHM are merged (flag "blended").
+  wide_flag_frac: 0.30          # extension. Flag candidates wider than this fraction of the slit.
+  line_search: true             # extension. Enable the emission-line blob channel.
+  line_snr_thresh: 6.0          # extension. Line channel threshold (z).
+  line_fwhm_spat: [3.0, 5.0, 8.0, 12.0]   # extension. Spatial FWHM bank (px).
+  line_fwhm_spec: [2.0, 4.0, 8.0, 15.0]   # extension. Spectral FWHM bank (rows).
+  line_cr_dominance: 0.6        # extension. Cosmic-ray veto: reject if the 3 brightest pixels contribute more than this fraction of the matched-filter numerator.
+  line_bg_window: 61            # extension. Running median along the slit (px) removed before the blob search; kills slit-extended sky-line residuals (z~100 on real frames without it).
+  keep_candidates: false        # extension. Also return traces for CANDIDATE status (for the viewer).
+  manual: []                    # pypeit: manual (ManualExtractionPar). List of "spat:spec:fwhm" strings; not counted against maxnumber_sci.
+
+trace:
+  trace_npoly: 5                # pypeit: trace_npoly (Legendre order; reduced automatically when few blocks are usable)
+  trace_maxdev: 2.0             # pypeit: trace_maxdev (px)
+  trace_maxshift: 1.0           # pypeit: trace_maxshift (px per re-centring iteration)
+  trace_min_max: null           # pypeit: trace_min_max ([row_min, row_max])
+  find_numiterfit: 9            # pypeit: find_numiterfit
+  block_z_min: 3.0              # extension. Target z per trace block; sets the number of trace blocks.
+  max_trace_blocks: 64          # extension
+  min_trace_blocks: 4           # extension
+  max_redchi2: 4.0              # extension. Direct-trace acceptance.
+  use_std_trace: true           # pypeit: use_std_trace
+  std_trace_file: null          # extension (PypeIt uses std_spec1d). FITS table written by a previous find-objects run on the standard.
+  use_bright_crutch: true       # extension. Use brightest direct-traced source in the frame if no standard trace.
+
+skysub:
+  bspline_spacing: 0.3          # pypeit: bspline_spacing (PypeIt default 0.6). KOSMOS deviation: wide-slit sky lines are flat-topped with steep edges; 0.6 left residuals that produced false line blobs in injection tests (research §6).
+  sky_sigrej: 3.0               # pypeit: sky_sigrej
+  no_poly: false                # pypeit: no_poly (disables spatial illumination polynomial)
+  sky_spatial_order: 2          # extension. Order of illumination and additive spatial polynomials.
+  sky_niter: 3                  # extension
+  superblock_rows: 256          # extension. Rows per additive-term block.
+  local_maskwidth: 4.0          # pypeit: local_maskwidth (FWHM units). Object-mask full width = local_maskwidth × FWHM.
+  min_mask_halfwidth: 6         # extension (px)
+  max_mask_frac: 0.8            # pypeit: max_mask_frac
+  skip_final_global: null       # pypeit: skip_final_global. null = auto (True in A/B mode, False in single mode).
+  illum_columns: null           # extension. Per-column multiplicative slit-illumination term in the sky model (weights S^2/V, objects masked). null = auto (True single mode, False A/B).
+  sky_sys_rows: null            # extension. Tilt/flexure uncertainty (rows) propagated into the DETECTION variance as (sky_sys_rows * dSky/drow)^2 in single mode; null = TiltModel.rms.
+  user_regions: null            # pypeit: user_regions (e.g. ":10,35:65,80:")
+
+tilt:
+  tilt_order_spat: 3            # extension
+  tilt_order_spec: 2            # extension
+  tilt_nlines: 25               # extension. Strongest isolated lines used.
+  tilt_bin_cols: 20             # extension
+  tilt_max_rms: 0.6             # extension (rows, per-point). Above this the tilt model is flagged. Real arc/sky per-point RMS 0.4-0.5 (centroid noise in 20-px bins); synthetic recovery < 0.3.
+
+ab:
+  pairing: auto                 # extension. "auto" (header offsets) | "explicit" | "off"
+  pairs: []                     # extension. Explicit [[A_file, B_file], ...] (PypeIt comb_id/bkg_id analogue)
+  dither_offset_px: null        # extension. null = measure from data (PypeIt shift-override semantics: number overrides)
+  min_dither: 15                # extension (px)
+  max_dither: 300               # extension (px)
+  pair_tol_fwhm: 0.5            # extension. Counterpart position tolerance = max(2 px, this × FWHM)
+  measure_without_prior: false  # extension. If true, allow a dither measured from >= 2 consistent pos/neg pairs with no config/header value (unsafe on real data: spurious 98.5/298 px on a same-pointing pair).
+
+# Deprecated 001 aliases (accepted with a DeprecationWarning):
+#   trace_detection.min_snr     -> findobj.snr_thresh
+#   trace_detection.max_traces  -> findobj.maxnumber_sci
+#   expected_fwhm               -> findobj.find_fwhm (scalar)
+#   trace_detection.min_separation -> findobj.blend_sep_fwhm (converted using find_fwhm)
