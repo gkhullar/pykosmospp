@@ -30,7 +30,7 @@ This project extends the original pyKOSMOS with AI-assisted development, spec-dr
 
 ### What Makes pyKOSMOS++ Special?
 
-**AI-Augmented Development**: Entire pipeline built using LLM assistance (Claude Sonnet 4.5) following rigorous spec-driven methodology
+**AI-Augmented Development**: Entire pipeline built using LLM assistance (Claude Sonnet and Claude Opus) following rigorous spec-driven methodology
 
 **Spec-First Architecture**: Comprehensive specification documents drive implementation, ensuring consistency and maintainability
 
@@ -247,11 +247,11 @@ Tests are never skipped or marked as expected failures. Currently 160 of 200 pas
 
 ## Spec-Driven Development
 
-pyKOSMOS++ demonstrates rigorous spec-driven methodology:
+New to the idea? Read the [primer on spec-driven development](docs/source/spec_driven_development.rst), which uses this pipeline as the example, including what went wrong.
 
 ### Specification Documents
 
-All specifications in `specs/001-galaxy-spec-pipeline/`:
+Each feature has its own folder in `specs/`. For the main pipeline, `specs/001-galaxy-spec-pipeline/`:
 
 1. **[spec.md](specs/001-galaxy-spec-pipeline/spec.md)**: Feature requirements, success criteria, constraints
 2. **[plan.md](specs/001-galaxy-spec-pipeline/plan.md)**: Technical architecture, tech stack, algorithms
@@ -260,18 +260,19 @@ All specifications in `specs/001-galaxy-spec-pipeline/`:
 
 ### Development Principles
 
-From `.specify/constitution.md`:
+From [`.specify/memory/constitution.md`](.specify/memory/constitution.md):
 
-1. **Specification First**: Write comprehensive specs before implementation
-2. **Test-Driven Development**: Tests written alongside or before code
-3. **Incremental Delivery**: Small, reviewable changes
-4. **Documentation Parity**: Docs updated with every feature
-5. **Quality Gates**: Physics-based validation at every step
-6. **Learning Resources**: Document external references before use
+1. **Physics-Validated Packages**: Use established astronomy packages; custom algorithms need a written justification
+2. **Spectroscopy Standards Alignment**: Follow pyKOSMOS and PypeIt terminology, and check their latest releases before planning a feature
+3. **Data Provenance & Reproducibility**: Record inputs, parameters and versions with every product
+4. **Modular Pipeline Architecture**: Independent, testable stages that share one set of measured detector conventions
+5. **Scientific Validation**: Test the physics; anything that detects or extracts sources is tested by injection and recovery
+6. **Learning Resources**: Consult the reference notebooks and papers before implementing
+7. **No Skipped Tests**: A test passes or visibly fails; no release until all pass
 
 ### AI-Assisted Development
 
-**Built entirely with Claude Sonnet 4.5**, demonstrating:
+**Built with Claude Sonnet 4.5 (v0.1–0.2) and Claude Opus 5.6 (v0.3)**, demonstrating:
 - LLMs can accelerate scientific software development
 - Spec-driven approach maintains rigor despite AI assistance
 - Comprehensive testing catches LLM errors
@@ -283,7 +284,7 @@ From `.specify/constitution.md`:
 
 Contributions welcome! Please follow the spec-driven workflow:
 
-1. **Read the Constitution**: `.specify/constitution.md`
+1. **Read the Constitution**: [`.specify/memory/constitution.md`](.specify/memory/constitution.md)
 2. **Check Existing Specs**: Review `specs/001-galaxy-spec-pipeline/`
 3. **Propose Changes**: Open an issue describing the feature/fix
 4. **Write Specs First**: Update `spec.md`, `plan.md`, `tasks.md`

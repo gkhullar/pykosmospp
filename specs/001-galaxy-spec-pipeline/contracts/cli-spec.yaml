@@ -260,10 +260,10 @@ The `--config` option accepts a YAML file following this schema (see [config-sch
 ```yaml
 # KOSMOS detector properties
 detector:
-  gain: 1.4  # e-/ADU
-  readnoise: 3.7  # e-
-  saturate: 58982  # ADU (90% of 16-bit max)
-  pixel_scale: 0.29  # arcsec/pixel (spatial)
+  gain: 0.6  # e-/ADU
+  readnoise: 6.3  # e-
+  saturate: 255000  # ADU (18-bit ADC)
+  pixel_scale: 0.259  # arcsec/pixel (spatial)
 
 # Trace detection
 trace_detection:

@@ -35,7 +35,7 @@
 |---|---|---|
 | Frame shape | 4096 rows × 2148 cols | rows = spectral |
 | Wavelength direction | arcs match pyKOSMOS `NeRed2.0-low` template at lag 0 unflipped (corr 0.36 vs 0.24 flipped, 3/3 arcs); sky lines 5577/5890/6300/6364/6864/7341 Å at predicted rows; 6364/6300 ≈ ⅓ | λ decreases with row: row 0 ≈ 9030 Å, row 4095 ≈ 4950 Å, −1.03 Å/px |
-| Illuminated slit | flat > 50% of p95: columns 446–1682 (1237 px ≈ 6′) | lensed arcs (10–30 px) are 1–3% of the slit |
+| Illuminated slit | flat > 50% of p95: columns 446–1682 (1237 px ≈ 5.3′) | lensed arcs (10–30 px) are 1–3% of the slit |
 | Sky-line curvature | 5577: 17.5 rows p2p across slit; 6300: 13.5; 7341: 10.0 (parabolic smile, minimum near slit centre) | row-parallel sky models fail; tilt model required in single-frame mode |
 | Header dither keywords | `ARCOFFX/Y`, `BOREOFFX/Y` present; `NODPOS` absent | pair by offsets or explicit config |
 | `science.0025` vs `.0028` | identical `ARCOFFX/Y` (0.0023308, 0.0023833), 35 min apart, TELROT differs | NOT an A/B pair; usable as an (A−A′) null pair for real-noise false-positive tests |

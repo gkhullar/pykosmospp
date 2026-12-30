@@ -1,6 +1,6 @@
 # Known Issues — pyKOSMOS++
 
-**Last updated**: 2026-12-29 · **Constitution**: v1.2.0 · **Branch state**: 002-faint-trace-detection implemented (Phases 0–6 + pipeline wiring)
+**Last updated**: 2026-12-29 · **Constitution**: v1.2.1 · **Branch state**: 002-faint-trace-detection implemented (Phases 0–6 + pipeline wiring)
 
 ## Test status (honest, no skips)
 

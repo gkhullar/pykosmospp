@@ -45,9 +45,9 @@ ObservationSet
 | `header` | `astropy.io.fits.Header` | - | FITS header metadata | Required keys: OBJECT, EXPTIME, DATE-OBS |
 | `observation_date` | `astropy.time.Time` | - | UTC observation timestamp | Parsed from DATE-OBS header |
 | `exposure_time` | `astropy.units.Quantity` | `u.second` | Exposure duration | > 0 seconds |
-| `gain` | `float` | `u.electron / u.adu` | CCD gain | Default 1.4 e⁻/ADU (KOSMOS) |
-| `readnoise` | `float` | `u.electron` | Read noise | Default 3.7 e⁻ (KOSMOS) |
-| `saturate` | `float` | `u.adu` | Saturation level | Default 58982 ADU (90% of 16-bit) |
+| `gain` | `float` | `u.electron / u.adu` | CCD gain | Default 0.6 e⁻/ADU (measured 2026-12-29) |
+| `readnoise` | `float` | `u.electron` | Read noise | Default 6.3 e⁻ (measured 2026-12-29) |
+| `saturate` | `float` | `u.adu` | Saturation level | Default 255000 ADU (18-bit ADC) |
 
 **Methods**:
 
@@ -402,10 +402,10 @@ ObservationSet
 
 | Attribute | Type | Units | Description | Default Value |
 | --------- | ---- | ----- | ----------- | ------------- |
-| `gain` | `float` | `u.electron / u.adu` | CCD gain | 1.4 (KOSMOS) |
-| `readnoise` | `float` | `u.electron` | Read noise | 3.7 (KOSMOS) |
-| `saturate` | `float` | `u.adu` | Saturation level | 58982 (90% of 16-bit) |
-| `pixel_scale` | `float` | `u.arcsecond / u.pixel` | Spatial pixel scale | 0.29 (KOSMOS) |
+| `gain` | `float` | `u.electron / u.adu` | CCD gain | 0.6 (measured 2026-12-29) |
+| `readnoise` | `float` | `u.electron` | Read noise | 6.3 (measured 2026-12-29) |
+| `saturate` | `float` | `u.adu` | Saturation level | 255000 (18-bit ADC) |
+| `pixel_scale` | `float` | `u.arcsecond / u.pixel` | Spatial pixel scale | 0.259 (measured 2026-12-29) |
 | `trace_detection_sigma` | `float` | - | SNR threshold for trace detection | 3.0 |
 | `trace_profile_fwhm` | `float` | `u.pixel` | Expected trace FWHM | 5.0 (2" seeing) |
 | `extraction_width` | `int` | `u.pixel` | Extraction aperture half-width | 10 |

@@ -41,6 +41,7 @@ Quick links
 * :doc:`quickstart`
 * :doc:`algorithms/slit_identification`
 * :doc:`user_guide/output_products`
+* :doc:`spec_driven_development`
 * `GitHub repository <https://github.com/gkhullar/pykosmospp>`_
 
 .. toctree::
@@ -92,6 +93,7 @@ Quick links
    :caption: Additional Resources
    :hidden:
 
+   spec_driven_development
    changelog
    troubleshooting
    contributing

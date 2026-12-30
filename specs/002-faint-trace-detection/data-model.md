@@ -8,7 +8,7 @@ All coordinates follow the KOSMOS Detector Conventions (constitution IV): `data[
 |---|---|---|
 | `col_min`, `col_max` | int | illuminated slit columns (inclusive), measured from flat |
 | `n_rows`, `n_cols` | int | frame shape |
-| `plate_scale` | float | arcsec/px along slit (0.29) |
+| `plate_scale` | float | arcsec/px along slit (0.259) |
 
 Method: `SlitGeometry.from_flat(flat, frac=0.5)` (columns where median flat > frac × p95 of the central-rows profile; largest contiguous run).
 

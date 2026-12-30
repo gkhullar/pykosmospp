@@ -1,8 +1,16 @@
 <!--
 SYNC IMPACT REPORT
 ==================
-Version Change: 1.1.0 → 1.2.0
+Version Change: 1.2.0 → 1.2.1
 Last Amendment: 2026-12-29
+
+Changes in v1.2.1 (PATCH — corrected measurement, no principle changed):
+- IV. KOSMOS Detector Conventions: spatial scale 0.29 → 0.259 arcsec/px (measured by matching
+  slit profiles to survey images); slit length ≈6′ → ≈5.3′.
+- Same constants (and gain, read noise, saturation) corrected in the 001 and 002 data models
+  and contracts. Templates need no change.
+
+---- Previous report (v1.1.0 → v1.2.0, 2026-12-29) ----
 
 Changes in v1.2.0 (MINOR — principles expanded, one principle added):
 - II. Spectroscopy Standards Alignment: added "Reference Versions & Upstream Check".
@@ -141,7 +149,7 @@ src/
 - Arrays are indexed `data[row, col]`. **Rows = spectral (dispersion) axis** (FITS NAXIS2, 4096 px). **Columns = spatial axis along the slit** (FITS NAXIS1, 2148 px). Dispersion is always vertical ("up–down", north–south on the displayed image).
 - **Wavelength DECREASES with increasing row index.** Measured 2026-12-29 on `data_tests/arcs/arc.00{23,27,30}.fits` (red disperser, `SLIT='2.0-low'`): all three arcs cross-correlate with the pyKOSMOS `NeRed2.0-low` template at zero lag without flipping; row 0 ≈ 9030 Å, row 4095 ≈ 4950 Å, dispersion ≈ −1.03 Å/px. Confirmed independently with night-sky lines (5577, 5890, 6300, 6364, 6864, 7341 Å) on `science.0025.fits`. Displayed with `origin='lower'` (ds9 convention) blue is at the top, red at the bottom. Code MUST NOT assume wavelength increases with pixel index; the wavelength solution carries the sign.
 - A trace is the spatial (column) position as a function of row: `x_trace(row)`. Trace coordinates are 0-based pixel centres in the untrimmed frame unless a module documents otherwise.
-- Illuminated slit region is measured per night from the flat (2025-02-01 data: columns 446–1682, ≈1237 px ≈ 6′ at 0.29″/px). It MUST NOT be hard-coded.
+- Illuminated slit region is measured per night from the flat (2025-02-01 data: columns 446–1682, ≈1237 px ≈ 5.3′ at 0.259″/px, scale measured 2026-12-29 against survey images). It MUST NOT be hard-coded.
 - Sky/arc lines are curved across the slit (measured 10–18 rows peak-to-peak "smile" across the slit on 2025-02-01). Any sky model that assumes lines are parallel to rows is invalid for single-frame reductions.
 - Dither (A/B) offsets are along the spatial axis. KOSMOS headers contain `ARCOFFX/Y`, `BOREOFFX/Y` but no nod-position keyword (`NODPOS` is absent); pairing MUST NOT rely on it.
 
@@ -326,4 +334,4 @@ This constitution supersedes all other development practices for the pyKOSMOS sp
 - Constitution principles take precedence over convenience or development speed
 - When in doubt, reference pyKOSMOS or PypeIt as canonical examples
 
-**Version**: 1.2.0 | **Ratified**: 2025-12-22 | **Last Amended**: 2026-12-29
+**Version**: 1.2.1 | **Ratified**: 2025-12-22 | **Last Amended**: 2026-12-29

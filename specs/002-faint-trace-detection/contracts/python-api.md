@@ -6,7 +6,7 @@ Signatures are binding for tasks.md; docstrings carry units and conventions (con
 ```python
 SPECTRAL_AXIS = 0; SPATIAL_AXIS = 1
 WAVELENGTH_DECREASES_WITH_ROW = True
-@dataclass class SlitGeometry: col_min: int; col_max: int; n_rows: int; n_cols: int; plate_scale: float = 0.29
+@dataclass class SlitGeometry: col_min: int; col_max: int; n_rows: int; n_cols: int; plate_scale: float = 0.259
     @classmethod def from_flat(cls, flat: np.ndarray, frac: float = 0.5) -> "SlitGeometry"
     @classmethod def full(cls, shape) -> "SlitGeometry"
     def slit_mask(self) -> np.ndarray   # True outside slit

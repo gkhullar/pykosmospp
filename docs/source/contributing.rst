@@ -11,7 +11,7 @@ Development Philosophy
 
 pyKOSMOS++ follows these core principles:
 
-1. **Constitution-Driven Development**: All code must align with established astronomical standards and best practices documented in the project constitution
+1. **Constitution-Driven Development**: All code must align with established astronomical standards and best practices documented in the project constitution. New to this way of working? See :ref:`spec_driven_development`
 
 2. **AI-Augmented Workflow**: We embrace AI tools (LLMs) to accelerate development while maintaining rigor through comprehensive testing and code review
 
