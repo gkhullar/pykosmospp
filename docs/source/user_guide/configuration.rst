@@ -4,8 +4,7 @@
 Configuration
 =============
 
-All settings are in ``config/kosmos_defaults.yaml``. To change some, copy the whole file, edit it, and pass it with
-``--config``. The settings below are used by the pipeline.
+Copy the whole of ``config/kosmos_defaults.yaml``, edit it, and pass it with ``--config``. The pipeline uses these settings:
 
 .. list-table::
    :header-rows: 1
@@ -47,6 +46,10 @@ All settings are in ``config/kosmos_defaults.yaml``. To change some, copy the wh
    * - ``skysub.bspline_spacing``
      - 0.3
      - Sky-model knot spacing (rows)
+   * - ``skysub.illum_columns``
+     - null
+     - Per-column illumination term. Null means on for single frames, off for A−B. Turn it off for straight traces
+       (:ref:`algorithm_trace_detection`).
    * - ``extraction.min_z``
      - 15
      - Extract continuum traces above this significance

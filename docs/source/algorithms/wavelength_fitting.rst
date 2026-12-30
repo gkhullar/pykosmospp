@@ -41,7 +41,7 @@ Calibrated range
 
 The solution is constrained between the first and last matched line, about 5461--8854 Å for the low-resolution red
 setup. Outside it, ``wave_extrapolated`` is set in the output table. In the frames tested so far, the [N I] 5199 Å sky
-line came out within 0.5 Å, but check a sky line yourself before you rely on an extrapolated wavelength.
+line came out within 0.5 Å; check a sky line in your own data before relying on extrapolated wavelengths.
 
 Wavelengths are in air and are not corrected to the barycentre.
 

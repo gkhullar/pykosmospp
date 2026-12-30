@@ -1,108 +1,47 @@
 Installation
 ============
 
-This guide covers multiple installation methods for pyKOSMOS++.
+You need Python ≥ 3.10, Git, a LaTeX distribution (for the figures), 4 GB of RAM (8 GB recommended) and 100 MB of disk
+space. It runs on macOS (Intel and Apple Silicon), Linux (Ubuntu 20.04+, Debian 11+, CentOS 8+) and Windows (WSL2
+recommended).
 
-**Author:** Gourav Khullar
-
-**Note:** This pipeline extends `pyKOSMOS <https://github.com/jradavenport/pykosmos>`_ by James R. A. Davenport (University of Washington). 
-Reference data (arc lamp linelists, extinction curves) is included from the pyKOSMOS resource directory.
-
-Requirements
-------------
-
-**System Requirements**
-
-* Python ≥ 3.10
-* 4 GB RAM minimum (8 GB recommended)
-* 100 MB disk space for installation
-* Git (for development installation)
-
-**Operating Systems**
-
-* macOS (Intel & Apple Silicon)
-* Linux (Ubuntu 20.04+, CentOS 8+, Debian 11+)
-* Windows via WSL2 (recommended) or native Python
-
-
-Quick Install (pip)
--------------------
-
-For standard use, clone the repository and install with pip:
+Install
+-------
 
 .. code-block:: bash
 
-    # Clone repository
-    git clone https://github.com/gkhullar/pykosmospp.git
-    cd pykosmospp
-
-    # Install in editable mode
-    pip install -e .
-
-This installs pyKOSMOS++ and all required dependencies.
-
-
-Development Install
--------------------
-
-For development work including testing and documentation:
-
-.. code-block:: bash
-
-    # Install with development dependencies
-    pip install -e ".[dev,docs]"
-
-This adds:
-
-* **dev**: pytest, pytest-cov, black, ruff
-* **docs**: sphinx, sphinx-rtd-theme, sphinx-autodoc-typehints
-
-
-Conda Environment (Recommended)
---------------------------------
-
-Using conda provides better dependency management, especially for scientific packages:
-
-.. code-block:: bash
-
-    # Create conda environment with Python 3.10
     conda create -n pykosmospp python=3.10
     conda activate pykosmospp
-
-    # Install core scientific dependencies via conda
-    conda install -c conda-forge astropy scipy numpy matplotlib pyyaml
-
-    # Install pyKOSMOS++ and remaining dependencies
+    git clone https://github.com/gkhullar/pykosmospp.git
     cd pykosmospp
     pip install -e .
 
-**Advantages of conda:**
+Keep the ``-e``: the pipeline reads its configuration and lamp templates from the clone.
 
-* Pre-compiled binaries for numpy, scipy (faster)
-* Better compatibility on Apple Silicon Macs
-* Isolated environment avoids conflicts
-
-
-Virtual Environment (Alternative)
-----------------------------------
-
-For lightweight isolation without conda:
+Without conda, replace the first two lines with:
 
 .. code-block:: bash
 
-    # Create virtual environment
     python3.10 -m venv venv_pykosmospp
-    source venv_pykosmospp/bin/activate  # On Windows: venv_pykosmospp\Scripts\activate
+    source venv_pykosmospp/bin/activate      # Windows: venv_pykosmospp\Scripts\activate
 
-    # Install pyKOSMOS++
-    cd pykosmospp
-    pip install -e .
+For tests and documentation, install the extras: ``pip install -e ".[dev,docs]"``.
 
+Check
+-----
+
+.. code-block:: bash
+
+    python -c "import pykosmospp; print('Installation successful!')"
+    pytest tests/        # needs the dev extra
+
+Some older tests are known to fail; see
+`KNOWN_ISSUES.md <https://github.com/gkhullar/pykosmospp/blob/main/KNOWN_ISSUES.md>`_.
 
 Dependencies
 ------------
 
-**Core Dependencies** (automatically installed)
+Installed automatically:
 
 .. code-block:: text
 
@@ -110,214 +49,41 @@ Dependencies
     specutils >= 1.10   # Spectrum manipulation
     scipy >= 1.10       # Signal processing, optimization
     numpy >= 1.23       # Array operations
-    matplotlib >= 3.6   # Visualization
-    pyyaml >= 6.0       # Configuration parsing
+    matplotlib >= 3.6   # Figures
+    pyyaml >= 6.0       # Configuration
     dtw-python >= 1.3   # Arc-line matching (v0.2 functions)
     astroscrappy >= 1.1 # Cosmic rays
     astroML >= 1.0      # Figure style
 
-The figures use LaTeX text, so a TeX distribution is needed.
+* ``dev`` adds pytest ≥ 7.0, pytest-astropy ≥ 0.10 and pytest-cov ≥ 4.0.
+* ``docs`` adds sphinx ≥ 5.0, sphinx-rtd-theme ≥ 1.2, sphinx-autodoc-typehints ≥ 1.23, nbsphinx ≥ 0.9 and ipykernel ≥ 6.20.
 
-**Development Dependencies** (optional)
+Platform notes
+--------------
 
-.. code-block:: text
+* **numpy or scipy fails to compile, or Apple Silicon**: use the conda builds,
+  ``conda install -c conda-forge astropy scipy numpy matplotlib pyyaml``, before ``pip install -e .``. If a package has no
+  ARM build, run ``softwareupdate --install-rosetta``.
+* **Ubuntu/Debian**: ``sudo apt-get install python3.10 python3.10-dev python3-pip libfreetype6-dev libpng-dev``
+* **CentOS/RHEL**: ``sudo yum install python3.10 python3.10-devel freetype-devel libpng-devel``
+* **Windows**: follow the Linux steps in WSL2, or use the Anaconda Prompt of
+  `Miniconda <https://docs.conda.io/en/latest/miniconda.html>`_.
 
-    pytest >= 7.0           # Testing framework
-    pytest-cov >= 4.0       # Coverage reporting
-    black >= 23.0           # Code formatting
-    ruff >= 0.0.270         # Linting
+Problems
+--------
 
-**Documentation Dependencies** (optional)
+* **No module named 'pykosmospp'**, or a permission error: the environment is not active. Check ``which python`` and
+  ``pip list | grep pykosmospp``.
+* **Plots fail without a display**: call ``matplotlib.use('Agg')`` before importing ``pyplot``.
 
-.. code-block:: text
-
-    sphinx >= 5.0                    # Documentation generator
-    sphinx-rtd-theme >= 1.2          # Read the Docs theme
-    sphinx-autodoc-typehints >= 1.23 # Type hint support
-
-
-Verify Installation
--------------------
-
-Check that pyKOSMOS is correctly installed:
-
-.. code-block:: bash
-
-    # Test import
-    python -c "import pykosmospp; print('Installation successful!')"
-
-    # Run the test suite (if dev dependencies are installed)
-    pytest tests/
-
-Some older tests are known to fail. They are listed in
-`KNOWN_ISSUES.md <https://github.com/gkhullar/pykosmospp/blob/main/KNOWN_ISSUES.md>`_.
-
-
-Platform-Specific Notes
------------------------
-
-macOS
-^^^^^
-
-**Apple Silicon (M1/M2/M3)**
-
-Conda is strongly recommended for Apple Silicon. Some dependencies require Rosetta 2 or native ARM builds:
+Upgrade or remove
+-----------------
 
 .. code-block:: bash
 
-    # Install Rosetta 2 if not already installed
-    softwareupdate --install-rosetta
+    git pull origin main && pip install -e . --upgrade     # upgrade, inside the clone
+    pip uninstall pykosmospp                               # remove
 
-    # Use conda with osx-arm64 platform
-    conda create -n pykosmospp python=3.10
-    conda activate pykosmospp
-    conda install -c conda-forge astropy scipy numpy matplotlib
-    pip install -e .
+For a major version, recreate the environment (``conda env remove -n pykosmospp``, then install again).
 
-**Intel Macs**
-
-Standard pip or conda installation works without issues.
-
-
-Linux
-^^^^^
-
-**Ubuntu/Debian**
-
-Install system dependencies for matplotlib:
-
-.. code-block:: bash
-
-    sudo apt-get update
-    sudo apt-get install python3.10 python3.10-dev python3-pip
-    sudo apt-get install libfreetype6-dev libpng-dev  # For matplotlib
-
-    pip install -e .
-
-**CentOS/RHEL**
-
-.. code-block:: bash
-
-    sudo yum install python3.10 python3.10-devel
-    sudo yum install freetype-devel libpng-devel
-
-    pip install -e .
-
-
-Windows
-^^^^^^^
-
-**WSL2 (Recommended)**
-
-Install Ubuntu via WSL2, then follow Linux instructions:
-
-.. code-block:: bash
-
-    # In WSL2 Ubuntu terminal
-    sudo apt-get update
-    sudo apt-get install python3.10 python3.10-dev python3-pip
-    pip install -e .
-
-**Native Windows**
-
-Use Anaconda or Miniconda for best compatibility:
-
-1. Download `Miniconda for Windows <https://docs.conda.io/en/latest/miniconda.html>`_
-2. Open Anaconda Prompt
-3. Follow conda installation instructions above
-
-
-Troubleshooting
----------------
-
-**Import Error: No module named 'pykosmospp'**
-
-Ensure you're in the correct Python environment:
-
-.. code-block:: bash
-
-    which python  # Should point to venv or conda environment
-    pip list | grep pykosmospp  # Should show pykosmospp
-
-**Compilation Errors for scipy/numpy**
-
-Use conda instead of pip for these packages:
-
-.. code-block:: bash
-
-    conda install -c conda-forge scipy numpy
-
-**matplotlib Backend Issues**
-
-If plots don't display, set a non-interactive backend:
-
-.. code-block:: python
-
-    import matplotlib
-    matplotlib.use('Agg')  # Non-interactive backend
-    import matplotlib.pyplot as plt
-
-**Permission Errors on macOS**
-
-Use virtual environment instead of system Python:
-
-.. code-block:: bash
-
-    python3.10 -m venv venv_pykosmospp
-    source venv_pykosmospp/bin/activate
-    pip install -e .
-
-
-Upgrading
----------
-
-To upgrade to the latest version:
-
-.. code-block:: bash
-
-    cd pykosmospp
-    git pull origin main
-    pip install -e . --upgrade
-
-For major version upgrades, recreate the environment:
-
-.. code-block:: bash
-
-    # Conda
-    conda deactivate
-    conda env remove -n pykosmospp
-    conda create -n pykosmospp python=3.10
-    conda activate pykosmospp
-    pip install -e .
-
-    # Venv
-    deactivate
-    rm -rf venv_pykosmospp
-    python3.10 -m venv venv_pykosmospp
-    source venv_pykosmospp/bin/activate
-    pip install -e .
-
-
-Uninstalling
-------------
-
-.. code-block:: bash
-
-    # Remove package
-    pip uninstall pykosmospp
-
-    # Remove conda environment (if used)
-    conda deactivate
-    conda env remove -n pykosmospp
-
-    # Remove repository (optional)
-    cd ..
-    rm -rf pykosmospp
-
-
-Next Steps
-----------
-
-* :doc:`quickstart` - Run your first reduction in 5 minutes
-* :doc:`tutorials/interactive_tutorial` - Tutorial notebook
-* :doc:`user_guide/configuration` - Configure pipeline parameters
+Next: :doc:`quickstart`.

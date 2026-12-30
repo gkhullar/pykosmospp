@@ -24,7 +24,13 @@ Sky model
 
 Sky lines are tilted and curved across the slit. The tilt is measured from the sky lines of the science frame itself;
 the arc is the fallback. The sky is then one b-spline in tilt-corrected row, using every column that is not masked, plus
-a per-column illumination term. This samples the sky-line profile much more finely than single rows do.
+a per-column illumination term (single frames only). This samples the sky-line profile much more finely than single rows do.
+
+.. warning::
+
+   The illumination term also absorbs a source that stays in the same columns. In synthetic single frames, traces drifting
+   less than about 3 pixels from end to end were missed even at S/N\ :sub:`opt` = 30. KOSMOS traces measured so far drift by
+   10--19 pixels. If yours are straight, set ``skysub.illum_columns: false``; expect more false candidates.
 
 Detection
 =========
@@ -42,8 +48,8 @@ Which traces are extracted
 ==========================
 
 Positive continuum traces with *z* of at least ``extraction.min_z`` (15), plus any in ``findobj.manual``. All others stay
-in ``reduced_2d/<frame>_candidates.ecsv``. **Look at this table**: with one frame, a faint source and a
-systematic residual can have the same *z*. Independent exposures separate them (:ref:`faint_neighbours`).
+in ``reduced_2d/<frame>_candidates.ecsv``. **Look at this table**: in one frame, a faint source and a systematic residual can
+have the same *z*. Only independent exposures separate them (:ref:`faint_neighbours`).
 
 Dithered pairs
 ==============

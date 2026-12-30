@@ -4,16 +4,13 @@ pyKOSMOS++ Documentation
 ========================
 
 **pyKOSMOS++** reduces longslit spectra from KOSMOS on the APO 3.5 m telescope, from raw frames to
-wavelength-calibrated 1D spectra. It is built for faint galaxies, and developed with AI assistance from written specifications.
+wavelength-calibrated 1D spectra. It is built for faint galaxies, and developed with AI assistance from written
+specifications (:doc:`spec_driven_development`).
+
+It extends `pyKOSMOS <https://github.com/jradavenport/pykosmos>`_ by James R. A. Davenport, with Francisca Chabour Barra,
+Azalee Bostroem and Erin Howard, and uses its arc line lists, extinction curves and standard-star catalogues.
 
 **Author:** Gourav Khullar
-
-**Built Upon pyKOSMOS**
-
-This pipeline extends `pyKOSMOS <https://github.com/jradavenport/pykosmos>`_ by James R. A. Davenport (University of Washington), 
-with key contributions from Francisca Chabour Barra (University of Washington), Azalee Bostroem, and Erin Howard. 
-The pipeline uses reference data (arc lamp linelists, extinction curves, standard star catalogs) from the pyKOSMOS resource directory 
-and follows spectroscopic reduction standards established by pyKOSMOS and its predecessor PyDIS.
 
 .. image:: https://img.shields.io/badge/Python-3.10+-blue.svg
    :alt: Python Version
@@ -22,27 +19,6 @@ and follows spectroscopic reduction standards established by pyKOSMOS and its pr
 .. image:: https://img.shields.io/badge/License-MIT-green.svg
    :alt: License
    :target: https://opensource.org/licenses/MIT
-
-What it does
-------------
-
-* Calibrates the detector, including overscan, scattered light and saturated flats
-* Finds faint traces and models the sky together, tested with artificial sources
-* Extracts each object with optimal weights and realistic errors
-* Gives every trace its own wavelength solution, corrected with night-sky lines
-* Identifies each trace on a Legacy Surveys image
-* Separates close neighbours and combines exposures
-
-Version 0.3 is a rebuild. See :doc:`changelog` for what changed and what has not been tested.
-
-Quick links
------------
-
-* :doc:`quickstart`
-* :doc:`algorithms/slit_identification`
-* :doc:`user_guide/output_products`
-* :doc:`spec_driven_development`
-* `GitHub repository <https://github.com/gkhullar/pykosmospp>`_
 
 .. toctree::
    :maxdepth: 2
@@ -110,47 +86,25 @@ Getting started
     kosmos-reduce data/ --output-dir reduced/
     kosmos-reduce identify reduced/ --frame science.0001 --ra 150.0 --dec 2.0
 
-See :doc:`quickstart`.
+Continue with :doc:`quickstart`. For requirements, see :doc:`installation`; allow 1--10 GB of disk space per night of data.
 
-Workflow
---------
-
-1. **Calibrate**: bias, overscan, pedestal, flat, gain (:ref:`algorithm_calibration`)
-2. **Mask cosmic rays** (:ref:`algorithm_cosmic_ray_detection`)
-3. **Find objects and model the sky**, iterating (:ref:`algorithm_trace_detection`)
-4. **Extract** each object with optimal weights (:ref:`algorithm_optimal_extraction`)
-5. **Calibrate wavelengths** along each trace (:ref:`algorithm_wavelength_fitting`)
-6. **Identify** each trace on the sky (:ref:`slit_identification`)
-
-System Requirements
--------------------
-
-* **Python**: ≥ 3.10
-* **Memory**: 4 GB minimum (8 GB recommended for large datasets)
-* **Storage**: 100 MB installation + observation data (typically 1-10 GB per night)
-* **OS**: macOS, Linux, Windows (WSL recommended)
-
-
-Dependencies
+What it does
 ------------
 
-Core scientific libraries:
+1. **Calibrates** the detector: bias, overscan, scattered light, saturated flats, gain (:ref:`algorithm_calibration`)
+2. **Masks cosmic rays** (:ref:`algorithm_cosmic_ray_detection`)
+3. **Finds faint objects and models the sky** together, tested with artificial sources (:ref:`algorithm_trace_detection`)
+4. **Extracts** each object with optimal weights and realistic errors, separates close neighbours and combines exposures
+   (:ref:`algorithm_optimal_extraction`)
+5. **Calibrates wavelengths** for each trace, corrected with night-sky lines (:ref:`algorithm_wavelength_fitting`)
+6. **Identifies** each trace on a Legacy Surveys image (:ref:`slit_identification`)
 
-* **astropy** ≥ 5.3 - FITS I/O, units, coordinates
-* **specutils** ≥ 1.10 - Spectrum manipulation
-* **scipy** ≥ 1.10 - Signal processing, optimization
-* **numpy** ≥ 1.23 - Array operations
-* **matplotlib** ≥ 3.6 and **astroML** - Figures
-* **astroscrappy** ≥ 1.1 - Cosmic rays
-* **pyyaml** ≥ 6.0 - Configuration parsing
-
-See ``pyproject.toml`` for complete dependency list.
-
+Version 0.3 is a rebuild. See :doc:`changelog` for what changed and what has not been tested.
 
 Citation
 --------
 
-If you use pyKOSMOS++ in your research, please cite::
+Please cite pyKOSMOS++::
 
     @software{pykosmospp2025,
       author = {Gourav Khullar},
@@ -160,7 +114,7 @@ If you use pyKOSMOS++ in your research, please cite::
       url = {https://github.com/gkhullar/pykosmospp}
     }
 
-**Please also cite the original pyKOSMOS:**::
+and the pyKOSMOS it is built on::
 
     @software{pykosmos2023,
       author = {James R. A. Davenport and Francisca Chabour Barra and
@@ -173,7 +127,7 @@ If you use pyKOSMOS++ in your research, please cite::
       url = {https://github.com/jradavenport/pykosmos}
     }
 
-**And PyDIS (predecessor to pyKOSMOS):**::
+and PyDIS, its predecessor::
 
     @software{pydis2016,
       author = {James R. A. Davenport},
@@ -183,25 +137,19 @@ If you use pyKOSMOS++ in your research, please cite::
       url = {https://ui.adsabs.harvard.edu/abs/2016zndo.....58753D/abstract}
     }
 
-**Key Scientific References:**
+Methods:
 
 * **Optimal Extraction**: Horne, K. 1986, PASP, 98, 609
 * **Cosmic Ray Rejection**: van Dokkum, P. G. 2001, PASP, 113, 1420
 * **CCD Reduction Methodology**: Massey, P. & Hanson, M. M. 2010, "A User's Guide to CCD Reductions with IRAF"
 
 
-Support
--------
+Support and licence
+-------------------
 
-* **Issues**: `GitHub Issues <https://github.com/gkhullar/pykosmospp/issues>`_
-* **Discussions**: `GitHub Discussions <https://github.com/gkhullar/pykosmospp/discussions>`_
-* **Author**: Gourav Khullar
-
-
-License
--------
-
-This project is licensed under the MIT License - see the `LICENSE <https://github.com/gkhullar/pykosmospp/blob/main/LICENSE>`_ file for details.
+Ask in `GitHub Issues <https://github.com/gkhullar/pykosmospp/issues>`_ or
+`Discussions <https://github.com/gkhullar/pykosmospp/discussions>`_. pyKOSMOS++ has an
+`MIT License <https://github.com/gkhullar/pykosmospp/blob/main/LICENSE>`_.
 
 
 Indices and tables

@@ -12,8 +12,7 @@ Quick Start
     cd pykosmospp
     pip install -e .
 
-Install with ``-e``: the pipeline reads its configuration and lamp templates from the repository. The figures need a
-LaTeX installation. See :doc:`installation`.
+Keep the ``-e``. The figures need LaTeX. See :doc:`installation`.
 
 2. Organise the data
 --------------------
@@ -53,8 +52,7 @@ Look at the figures in ``reduced/diagnostic_plots``:
 
     kosmos-reduce identify reduced/ --frame science.0001 --ra 150.0 --dec 2.0
 
-This places the slit on a Legacy Surveys image and lists the object behind each trace
-(:ref:`slit_identification`).
+This finds the object behind each trace on a Legacy Surveys image (:ref:`slit_identification`).
 
 6. Use the spectrum
 -------------------
@@ -69,8 +67,7 @@ This places the slit on a Legacy Surveys image and lists the object behind each 
     plt.plot(t["wavelength"][ok], t["flux"][ok])
     plt.show()
 
-Fluxes are electrons per pixel. The pipeline does not flux-calibrate; scale the spectrum to photometry or a
-standard star yourself.
+Fluxes are electrons per pixel, not flux-calibrated. Scale them to photometry or a standard star.
 
 Next steps
 ----------

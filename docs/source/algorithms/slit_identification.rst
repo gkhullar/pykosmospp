@@ -4,8 +4,8 @@
 Which Object Is Which Trace?
 ================================
 
-``kosmos-reduce identify`` compares the light along the slit with an image of the field. It finds where the slit was, then
-gives the sky position of every trace.
+``kosmos-reduce identify`` matches the light along the slit to an image of the field, and gives the sky position of every
+trace.
 
 .. code-block:: bash
 
@@ -26,7 +26,7 @@ Method
    best distinct placements are refined in angle, offset and pixel scale.
 5. **Identification.** Each trace column is converted to RA and Dec, and *griz* magnitudes are measured there.
 
-The position angle in the FITS header is **not** used, so you can compare it with the result as an independent check.
+The position angle in the FITS header is **not** used, so it is an independent check.
 
 Is the match right?
 ===================
@@ -34,9 +34,9 @@ Is the match right?
 The match is reported as *secure* if its correlation is above 0.7 and exceeds that of every different placement by more
 than 0.08. Otherwise it is reported as *AMBIGUOUS*.
 
-On 18 synthetic fields with many sources, 17 placements were recovered to better than 1 arcsec and called secure;
-the other was wrong and correctly called ambiguous. None of 18 comparisons with the *wrong* field was called secure. A
-slit with only one or two objects will usually be ambiguous.
+On 18 synthetic fields with many sources, 17 placements were right to better than 1 arcsec and called secure; the other was
+wrong and called ambiguous. None of 18 comparisons with the *wrong* field was called secure. A slit with only one or two
+objects is usually ambiguous.
 
 Also check that:
 
