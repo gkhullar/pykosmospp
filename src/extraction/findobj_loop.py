@@ -1,5 +1,5 @@
 """
-002 object-finding loop (spec FR-001..FR-012; research.md §2, decision D1).
+002 object-finding loop (spec FR-001..FR-012; research.md §2, decision D1)::
 
     S0  assemble input: single frame, or D = A - B (V = V_A + V_B, mask = OR)
     S1  preliminary sky model, no object mask      (single: sky; A/B: residual sky)

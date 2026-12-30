@@ -9,6 +9,8 @@ from typing import Dict, Optional
 import numpy as np
 from scipy.ndimage import median_filter
 
+from ..models import Spectrum2D
+
 
 def compute_quality_metrics(
     spectrum_1d,

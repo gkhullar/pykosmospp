@@ -7,11 +7,11 @@ matching rule), research.md §8 (decision D9), data-model.md §8.
 Matching rule
 -------------
 An injected source is *recovered* by a candidate with ``status == 'CONFIRMED'``
-and ``sign == +1`` such that
+and ``sign == +1`` such that::
 
     |cand.x_track(cand.y_ref) - x_src(cand.y_ref)| <= max(2 px, 0.5 * FWHM)
 
-and, for ``line_blob`` sources, |cand.y_ref - y_line| <= max(3 rows, fwhm_spec).
+and, for ``line_blob`` sources, ``|cand.y_ref - y_line| <= max(3 rows, fwhm_spec)``.
 The closest qualifying candidate is used. A *false positive* is a CONFIRMED
 sign +1 candidate that lies within the spatial tolerance of no injected source
 trace (at its own reference row) and outside every ``known_sources`` zone.

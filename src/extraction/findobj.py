@@ -11,7 +11,7 @@ two configurations, selected by ``findobj.detection_mode``:
   G_b = P^2 * W_b; along a straight drift track x_b = x0 + s (y_b - y_ref)/n_rows,
   Z = sum_b F_b(x_b) / sqrt(sum_b G_b(x_b)), for a bank of widths and drifts.
 
-Both modes: inverse-variance weights with |R|/sqrt(V) > clip_sigma rejected
+Both modes: inverse-variance weights with ``|R|/sqrt(V) > clip_sigma`` rejected
 (PypeIt sigma-clip analogue), a running-median high-pass along the slit, and
 optional renormalisation of z by the robust off-source scatter.
 

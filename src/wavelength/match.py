@@ -190,6 +190,7 @@ def load_linelist(lamp_type: str, resources_dir: Path = None) -> Tuple[np.ndarra
     ----------
     lamp_type : str
         Lamp type. Supported types:
+
         - Arc lamps: 'henear', 'apohenear', 'henearhres', 'idhenear', 'idheneart',
           'ctiohenear', 'ctiohear', 'argon', 'krypton', 'thar', 'cuar', 'xenon', 'fear'
         - Vacuum wavelengths: 'vacidhenear', 'vacthar'

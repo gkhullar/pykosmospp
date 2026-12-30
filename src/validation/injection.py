@@ -5,7 +5,7 @@ Per specs/002-faint-trace-detection/research.md §8 (decision D9),
 data-model.md §8 and contracts/python-api.md.
 
 KOSMOS Detector Conventions (constitution IV, ``src/conventions.py``)
---------------------------------------------------------------------
+------------------------------------------------------------------------
 * ``data[row, col]``; rows = spectral axis (wavelength DECREASES with row),
   columns = spatial axis along the slit.
 * A trace is ``x_trace(row)`` (column as a function of row).
@@ -284,7 +284,7 @@ def skyline_rows(row_offset: int, n_rows: int, *, top_frac: float = 0.01,
     """Rows (tilt coordinate, frame rows) on bright sky lines and on quiet sky.
 
     ``on``: rows whose high-passed template (template - median filter 51) is in
-    its top ``top_frac`` within the crop. ``off``: rows with |high-pass| below
+    its top ``top_frac`` within the crop. ``off``: rows with absolute high-pass value below
     its median and farther than 10 rows from any top-5% row. Rows within
     ``margin`` of the frame ends are excluded.
     """
