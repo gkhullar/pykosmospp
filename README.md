@@ -249,6 +249,8 @@ Tests are never skipped or marked as expected failures. Currently 160 of 200 pas
 
 New to the idea? Read the [primer on spec-driven development](docs/source/spec_driven_development.rst), which uses this pipeline as the example, including what went wrong.
 
+The workflow and templates come from [GitHub Spec Kit](https://github.com/github/spec-kit) (version 0.0.90, December 2025).
+
 ### Specification Documents
 
 Each feature has its own folder in `specs/`. For the main pipeline, `specs/001-galaxy-spec-pipeline/`:

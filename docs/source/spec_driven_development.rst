@@ -233,3 +233,32 @@ Read the real documents
   Start with ``spec.md``, then section 11 of ``research.md`` for what the data changed.
 * `Known issues <https://github.com/gkhullar/pykosmospp/blob/main/KNOWN_ISSUES.md>`_
 * :ref:`contributing`
+
+References
+==========
+
+**Used to build this project, December 2025**
+
+The method came from one source, GitHub Spec Kit. The project started from its unmodified templates on 22 December 2025,
+with Claude Sonnet 4.5 as the assistant.
+
+* Delimarsky, D. & Lam, J. (maintainers), *Spec Kit*, `version 0.0.90
+  <https://github.com/github/spec-kit/tree/v0.0.90>`_, GitHub, 2025. MIT License.
+
+The specification took its science from these:
+
+* Massey, P. et al., `A User's Guide to CCD Reductions with IRAF
+  <https://ned.ipac.caltech.edu/level5/Sept19/Massey/paper.pdf>`_: the order of the reduction steps.
+* `pyKOSMOS <https://github.com/jradavenport/pykosmos>`_ and its `notebooks
+  <https://github.com/jradavenport/pykosmos-notebooks>`_: KOSMOS conventions, line lists and extinction curves.
+* `PypeIt <https://pypeit.readthedocs.io/en/stable/>`_: pipeline structure and vocabulary.
+
+**Background reading on the method**
+
+These explain the ideas behind Spec Kit. They were added to this page later, and are not cited in the 2025 project files.
+
+* `Specification-Driven Development <https://github.com/github/spec-kit/blob/v0.0.90/spec-driven.md>`_, the essay
+  included with Spec Kit 0.0.90.
+* Delimarsky, D., `Spec-driven development with AI: Get started with a new open source toolkit
+  <https://github.blog/ai-and-ml/generative-ai/spec-driven-development-with-ai-get-started-with-a-new-open-source-toolkit/>`_,
+  The GitHub Blog, 2 September 2025.
