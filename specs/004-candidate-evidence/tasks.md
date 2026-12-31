@@ -42,7 +42,7 @@ fail before the code is written.
 - [x] T018 `scripts/dither_check.py` (instead of `evaluate_review.py`) and the tests of T007, T012, T016: every number of the spec by command (FR-012); SC-006 to SC-008 → report.md
 - [x] T019 Explain the 30 candidates with joint z ≥ 13 in crowded frames (spec, second table)
 - [x] T020 Tune on the nights that are not held out, freeze the limits in one commit
-- [ ] T021 Held-out nights, once (SC-005) → report.md (searched, waits for T025); closes 003/T018
+- [x] T021 Held-out nights, once (SC-005) → report.md §4, §5; closes 003/T018
 
 ## Documentation
 
@@ -52,7 +52,7 @@ fail before the code is written.
 ## Observer
 
 - [x] T024 [USER] Provide the new nights
-- [ ] T025 [USER] Mark frames of the held-out nights with flags and z hidden
+- [x] T025 [USER] Mark frames of the held-out nights with flags and z hidden → `tests/fixtures/truth/held_out/`, report.md §5
 
 ## Order
 

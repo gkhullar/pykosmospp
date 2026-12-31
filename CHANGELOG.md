@@ -24,6 +24,11 @@ Everything from 2026-12-30 on, starting with feature 004 and tests on many night
 - Close pairs that the image shows are extracted together, so neither spectrum contains the other's light (`JOINTFIT` keyword)
 - Review page: click objects on the sky image to mark them, or to extract at a new place on the slit; primary or secondary (`TARGET`)
 - Warning for candidates beside the joint between the two amplifiers
+- A click within 12 columns of a candidate means that candidate; a button on the page makes it a separate object
+- `scripts/pair_recovery.py`: blended pairs added to a real frame; `scripts/score_marks.py`: extraction and warnings against marks
+
+### Fixed
+- Reducing a frame again left its older spectra in the folder if a trace had moved by a few columns
 
 ### Changed
 - Review page and `identify`: if the light alone does not place the slit securely, its angle and direction now come from the header

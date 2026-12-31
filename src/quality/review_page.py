@@ -162,19 +162,21 @@ K.objects.forEach((o,i)=>{const p=xy(o[1],o[2]);h+=`<circle cx=${p[0]} cy=${p[1]
 clicked.forEach((p,i)=>{const c=xy(p.e,p.n);h+=`<circle cx=${c[0]} cy=${c[1]} r=6 fill=none stroke=cyan stroke-width=2.5 /><text x=${c[0]+9} y=${c[1]+16} fill=cyan font-size=16>${'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[i%26]}</text>`});
 svg.innerHTML=h;
 list.innerHTML=clicked.map((p,i)=>`<li>${'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[i%26]}: `+(p.ra?`RA ${p.ra}, Dec ${p.dec}, `:'')+`column ${p.col.toFixed(0)}, ${Math.abs(p.off).toFixed(1)}&Prime; from the slit centre. <b>${p.say}</b> `+
-(p.on?`<label><select data-i=${i}><option${p.kind=='primary'?' selected':''}>primary</option><option${p.kind=='secondary'?' selected':''}>secondary</option></select></label>`:'')+`<button data-x=${i}>Remove</button></li>`).join('')}
+(p.on?`<label><select data-i=${i}><option${p.kind=='primary'?' selected':''}>primary</option><option${p.kind=='secondary'?' selected':''}>secondary</option></select></label>`:'')+(p.near&&p.gap>K.same?` <button data-s=${i}>${p.fresh?'It is that candidate':'No, a separate object'}</button>`:'')+`<button data-x=${i}>Remove</button></li>`).join('')}
 function tag(p,on){if(!p.card)return;if(on)p.card.dataset.target=p.kind;else delete p.card.dataset.target}
 pic.parentNode.addEventListener('click',ev=>{const r=pic.getBoundingClientRect(),e=(K.n/2-(ev.clientX-r.left)/K.zoom)*K.pix,n=(K.n/2-(ev.clientY-r.top)/K.zoom)*K.pix,
 w=place(e,n),p={e,n,...w,kind:clicked.some(c=>c.on)?'secondary':'primary',ra:'',dec:''};
 if(K.ra!==null){p.dec=(K.dec+n/3600).toFixed(6);p.ra=(K.ra+e/3600/Math.cos(K.dec*Math.PI/180)).toFixed(6)}
 p.on=Math.abs(p.off)<=K.reach&&p.col>=K.min&&p.col<=K.max;p.fresh=false;
-if(!p.on)p.say='Not on the slit: nothing is saved.';else{let b=null,d=6;cards.forEach(c=>{const x=Math.abs(Number(c.dataset.column)-p.col);if(x<=d){d=x;b=c}});
-if(b){p.card=b;tag(p,true);if(!choice(b))b.querySelector('[value=real]').checked=true;p.say='Same as candidate '+b.querySelector('h2').textContent+' (marked '+choice(b).replace('_',' ')+').';show()}
-else{p.fresh=true;p.say='New object: will be extracted here.'}}clicked.push(p);draw()});
-list.addEventListener('click',ev=>{if(ev.target.dataset.x!==undefined){tag(clicked.splice(Number(ev.target.dataset.x),1)[0],false);draw()}});
+if(!p.on)p.say='Not on the slit: nothing is saved.';else{let b=null,d=K.near;cards.forEach(c=>{const x=Math.abs(Number(c.dataset.column)-p.col);if(x<=d){d=x;b=c}});
+if(b){p.near=b;p.gap=d;use(p,true)}else use(p,false)}clicked.push(p);draw()});
+function use(p,same){tag(p,false);if(!same&&p.auto){p.near.querySelector('[value=real]').checked=false;p.auto=false;show()}p.card=same?p.near:null;p.fresh=!same;if(same){tag(p,true);if(!choice(p.near)){p.near.querySelector('[value=real]').checked=true;p.auto=true}
+p.say='Same as candidate '+p.near.querySelector('h2').textContent+' (marked '+choice(p.near).replace('_',' ')+').';show()}else p.say='New object: will be extracted here.'}
+list.addEventListener('click',ev=>{if(ev.target.dataset.s!==undefined){const p=clicked[Number(ev.target.dataset.s)];use(p,p.fresh);draw()}else if(ev.target.dataset.x!==undefined){tag(clicked.splice(Number(ev.target.dataset.x),1)[0],false);draw()}});
 list.addEventListener('change',ev=>{const p=clicked[Number(ev.target.dataset.i)];p.kind=ev.target.value;tag(p,true)});
 box.scrollLeft=K.n*K.zoom/2-box.clientWidth/2;box.scrollTop=K.n*K.zoom/2-box.clientHeight/2;draw();"""
 CLICK_ZOOM = 2.5         # screen pixels per image pixel
+CLICK_NEAR = 12.0        # columns; a click this close to a candidate means that candidate unless the observer says otherwise
 CLICK_REACH = 2.0        # arcsec from the slit centre: half the slit plus half the seeing
 
 
@@ -188,7 +190,7 @@ def _click_panel(solution, field, columns) -> str:
     e, north = solution.offsets(np.asarray(columns, float))
     side = CLICK_ZOOM * n
     known = dict(n=n, zoom=CLICK_ZOOM, pix=field.pixscale, pa=solution.pa, offset=solution.offset, s=solution.s_ref, col=solution.col_ref,
-                 dir=solution.direction, scale=solution.scale, reach=CLICK_REACH, min=solution.col_min, max=solution.col_max or 1e9,
+                 dir=solution.direction, scale=solution.scale, reach=CLICK_REACH, near=CLICK_NEAR, same=6, min=solution.col_min, max=solution.col_max or 1e9,
                  ra=float(solution.ra0) if np.isfinite(solution.ra0) else None, dec=float(solution.dec0) if np.isfinite(solution.dec0) else None,
                  objects=[[float(c), float(a), float(b)] for c, a, b in zip(columns, e, north)])
     data = base64.b64encode(buf.getvalue()).decode()

@@ -130,3 +130,13 @@ def test_clicked_target_round_trip(tmp_path):
     assert rows[1]["found_by"] == "click" and rows[1]["target"] == "primary"
     assert len(traces_to_extract([], rows)) == 1
     assert list(candidate_table(rows)["target"]) == ["", "primary"]
+
+
+def test_spectra_of_an_earlier_reduction_are_removed(tmp_path):
+    from src.pipeline import PipelineRunner
+    runner = PipelineRunner(tmp_path, tmp_path / "out")
+    folder = tmp_path / "out" / "spectra_1d"
+    for name in ("science.0001_x1017", "science.0001_x1020", "science.0002_x1020"):
+        (folder / f"{name}.fits").write_text("")
+    runner._remove_outdated("science.0001", {folder / "science.0001_x1017.fits"})
+    assert sorted(f.stem for f in folder.iterdir()) == ["science.0001_x1017", "science.0002_x1020"]

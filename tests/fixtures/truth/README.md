@@ -7,6 +7,13 @@
 Columns are detector columns at mid-frame. With the rulings applied: 10 real (5 objects in both frames), 22 not real,
 1 same light as another object, 2 unsure.
 
+## Held-out nights (`held_out/`, 004/T025)
+
+- `2025-03-03.csv` (143 marks) and `2025-02-08.csv` (21): first marks, with significances and warnings hidden on the page. `extracted`, z and
+  flags are those of the reduction that was marked.
+- `changes_after_marking.csv`: marks the observer changed later, on pages with a corrected slit angle. Not blind; do not use to score.
+- Notes and target names are left out. They stay with the observer.
+
 ## Limits
 
 - The marks cover only what the code listed. A source that the code missed is not recorded here, so this set cannot measure

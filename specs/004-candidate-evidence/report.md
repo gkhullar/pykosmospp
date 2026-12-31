@@ -54,10 +54,37 @@ brightest trace of pointing 2 moves by 51.5 columns (13.3″), and the header of
 
 **What did not hold**
 
-- Automatic extraction is less pure than on the tuning night: at least 6 of 20 extractions look false (detector defects and the end
-  of the slit). `extraction.min_z` = 15 does not transfer. Until reviewed, such spectra carry `REVSTAT = none`.
+- Automatic extraction is less pure than on the tuning night: of 20 extractions the observer marked 14 real, 2 as light of another object
+  and 4 not real (§5). `extraction.min_z` = 15 does not transfer. Until reviewed, such spectra carry `REVSTAT = none`.
 - The slit match is ambiguous on 7 of 8 frames, so there the star check says "not checked". The match needs several objects on the slit.
 - `dither_check.py` first measured the offset from the candidates alone and locked onto the defects. It now takes the logged offset. This
   tool sets no limit of the pipeline.
 
-**Open**: flags against the observer's marks (T025). The candidates are not discussed here so that the marking stays blind.
+## 5. The observer's marks on the held-out nights (T025)
+
+Marked 2026-12-31 with significances and warnings hidden: `tests/fixtures/truth/held_out/`. Numbers by
+`python scripts/score_marks.py tests/fixtures/truth/held_out/2025-03-03.csv` (and `2025-02-08.csv`).
+
+| 2025-03-03, 7 frames | Real | Not real | Same light | Unsure |
+|---|---|---|---|---|
+| Candidates | 38 | 79 | 17 | 9 |
+| Extracted without review | 12 | 2 | 2 | 0 |
+| `defective_column` | 6 | 18 | 2 | 4 |
+| `beside_negative` | 21 | 54 | 13 | 9 |
+| `shares_light` | 3 | 2 | 7 | 1 |
+| `nearly_straight` | 0 | 5 | 1 | 0 |
+| Median of the larger z | 18.8 | 7.9 | 10.0 | 11.5 |
+
+2025-02-08, 1 frame: 5 real (2 extracted), 15 not real (2 extracted), 1 same light.
+
+- **The review is needed**: 26 of the 38 real objects were not extracted automatically.
+- **Warnings help but do not decide**: `defective_column` is on 23% of the false and 16% of the real ones, much less useful than on the
+  tuning frames (11 of 22 against 0 of 10). `beside_negative` is on more than half of both. `shares_light` points to 7 of 17 duplicates.
+- One extraction marked real (`science.0093`, column 478) has no usable spectrum: median S/N -3.5, fitted width 0.
+- **Conflict to settle**: 11 of the 43 real marks lie within 4 columns of 515, 560, 626, 668, 698, 722, 736, 769, 1022, 1062, 1236 or 1365. These
+  columns show candidates on unrelated fields, as a detector defect does. The marks stay as the observer made them. Two telescope
+  positions would decide.
+
+**Limits of this test**: the first pages drew the slit at a wrong angle on faint fields (fixed in `5a15422`), which can only have
+affected the comparison with the image. After seeing corrected pages the observer changed five marks, all in one frame
+(`changes_after_marking.csv`); the table uses the first marks. The frame of 2025-02-08 was marked after a corrected page had been seen.

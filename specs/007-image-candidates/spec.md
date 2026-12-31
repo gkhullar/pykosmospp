@@ -1,6 +1,7 @@
 # Feature Specification: Candidates From the Image
 
-**Feature**: `007-image-candidates` · **Created**: 2026-12-31 · **Status**: requested by the observer; details below are proposals ·
+**Feature**: `007-image-candidates` · **Created**: 2026-12-31 · **Status**: requested by the observer
+and implemented 2026-12-31; report.md ·
 **Constitution**: v1.2.1 · **Builds on**: 003, 004
 **Input (user)**: "make sure [it] is the central red galaxy, and the arc next to it is extracted as well! that is critical - and has to be
 automatically detected at least as a candidate" / "you can ask the viewer to rgb image click on those candidates and see if you can match
@@ -37,7 +38,11 @@ columns of the same place. In three frames of another field the image predicts t
 - **FR-003** Entries beside the joint of the two amplifiers carry a flag: bumps occur there without sky light.
 - **FR-004** The slit placement used is stored with the candidates, and the page draws exactly that one.
 - **FR-005** Without an image, spectra and the list of candidates are unchanged.
+- **FR-006** A click 6 to 12 columns from a candidate means that candidate, unless the observer chooses "separate object" on the page.
+- **FR-007** After a reduction, the folder holds only the spectra of that reduction for the frame.
 
 ## Success Criteria
 - **SC-001** Synthetic pair, 16 columns apart, faint one 0.4 of the bright one: listed; each flux within 10% (mean of the frame).
 - **SC-002** The known neighbours in three real frames and the pair in four others are listed.
+- **SC-003** Pairs in a real frame that the image separates, S/N_opt 15 or more: at least 90% listed. (Added with the test, 2026-12-31.)
+- **SC-004** An image object without light is never extracted unasked.

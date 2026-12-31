@@ -1,6 +1,6 @@
 # Feature Specification: Blue Grism, Centre Slit and 2×2 Binning
 
-**Feature**: `005-more-setups` · **Created**: 2026-12-31 · **Status**: DRAFT, waits for the observer · **Target**: v0.5 ·
+**Feature**: `005-more-setups` · **Created**: 2026-12-31 · **Status**: Approved by the observer 2026-12-31; plan not written yet · **Target**: v0.5 ·
 **Constitution**: v1.2.1 · **Builds on**: 002, 003, 004
 **Input (user)**: "yes please set these up -- what do you need from me relative to the red grism in terms of info, to extract these?"
 
@@ -115,7 +115,7 @@ As the observer I want the blue nights reduced and reviewed like the red ones.
 
 ## Gates before the plan (constitution)
 
-- [ ] Observer approves this spec
+- [x] Observer approves this spec (2026-12-31)
 - [ ] Upstream check: PypeIt and pyKOSMOS on blue KOSMOS data and binning
 - [ ] Reference notebooks and `resources/` consulted
 - [ ] A failing test for each Success Criterion before the code

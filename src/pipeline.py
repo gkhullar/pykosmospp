@@ -337,6 +337,13 @@ class PipelineRunner:
                 logger.info(f"Removing {f.name}: judged not real")
                 f.unlink()
 
+    def _remove_outdated(self, name: str, current) -> None:
+        """Delete spectra of this frame that the present run did not write; the folder must show one reduction, not two."""
+        for f in (self.output_dir / 'spectra_1d').glob(f"{name}_x*.fits"):
+            if f not in current:
+                logger.info(f"Removing {f.name}: from an earlier reduction of this frame")
+                f.unlink()
+
     def _review(self, result: FrameResult) -> None:
         """Slit match (if an image is configured) and review page. Never stops the reduction."""
         from .quality.review_page import review_frame, write_index
@@ -365,6 +372,7 @@ class PipelineRunner:
             obj.table.meta.update(prov)
             obj.table.write(out, overwrite=True)
             result.files.append(out)
+        self._remove_outdated(name, set(result.files))
         out = self.output_dir / 'reduced_2d' / f"{name}_skysub.fits"
         hdr = fits.Header({k: v for k, v in prov.items()})
         fits.HDUList([fits.PrimaryHDU(header=hdr),

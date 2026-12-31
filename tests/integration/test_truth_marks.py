@@ -32,3 +32,12 @@ def test_marks_give_the_real_objects(tmp_path, frame):
     assert all(abs(a - b) <= 6 for a, b in zip(found, real))
     listed = [r["column"] for r in result.candidates]
     assert all(min(abs(c - x) for c in listed) <= 6 for x in real)
+
+
+def test_held_out_marks_give_the_reported_numbers(monkeypatch):
+    """004 report section 5: every number there comes from this file."""
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    from score_marks import score
+    s = score(TRUTH / "held_out" / "2025-03-03.csv")
+    assert {k: (v["total"], v["extracted"]) for k, v in s.items()} == dict(real=(38, 12), not_real=(79, 2), same=(17, 2), unsure=(9, 0))
+    assert (s["real"]["defective_column"], s["not_real"]["defective_column"]) == (6, 18)

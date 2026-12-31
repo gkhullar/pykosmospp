@@ -1,13 +1,13 @@
 # Known Issues — pyKOSMOS++
 
-**Last updated**: 2026-12-31 · **Constitution**: v1.2.1 · **State**: 004 implemented; held-out nights searched once, waiting for the observer's marks
+**Last updated**: 2026-12-31 · **Constitution**: v1.2.1 · **State**: 004 and 007 implemented; held-out nights marked; 005 and 006 approved, not planned yet
 
 ## Test status (honest, no skips)
 
 | | Count |
 |---|---|
-| Tests | 295 |
-| Passed | 254 |
+| Tests | 310 |
+| Passed | 269 |
 | Failed | 35 (one of them at random) |
 | Errors | 6 |
 | **Skipped** | **0** (constitution VII; enforced by `tests/conftest.py`) |
@@ -39,9 +39,9 @@ Owner: user + next session. Target tasks are in `specs/001-galaxy-spec-pipeline/
 | Blueward of 5461 Å and redward of 8854 Å | Wavelengths are extrapolated (`wave_extrapolated` column), no arc or sky line constrains them; error may reach a few Å. |
 | Strong OH residuals | Redward of ~7200 Å, worst at 8280–8350 and 8760–8840 Å. The noise model does not include them. |
 | Amplifier step at column 1024 | Sky level differs by 5–10% across it after flat-fielding; the object at x ≈ 1015 lies on it and needs a visual check. |
-| Slit identification | Needs several objects on the slit: ambiguous on 7 of 8 held-out frames. Of 18 synthetic fields, 17 were recovered to <1 arcsec and one was correctly called ambiguous; no wrong field was accepted. Real data: one field only. |
+| Slit identification | Needs several objects on the slit: ambiguous on 7 of 8 held-out frames. There, angle and direction come from the header, checked on 7 frames of 3 fields. Of 18 synthetic fields, 17 were recovered to <1 arcsec and one was correctly called ambiguous; no wrong field was accepted. Real data: one field only. |
 | `src/extraction/deblend.py` | Python API only. Interpolated coadds have correlated pixels. Close neighbours share the wavelength solution of the nearest extracted trace. |
-| `extraction.min_z = 15` | Does not transfer: on held-out nights at least 6 of 20 automatic extractions look false. Review before use (004 report §4). |
+| `extraction.min_z = 15` | Does not transfer: on held-out nights 6 of 20 automatic extractions were wrong (4 not real, 2 light of another object), and 26 of 38 real objects of one night were not extracted. Review before use (004 report §5). |
 | Line-only detections | Written to `*_candidates.ecsv` if traced, not extracted: on single frames most are sky residuals at the slit edges. |
 | 002 injection harness and `load_real_frame` | Still use gain 1.4 / read noise 3.7 (`src/conventions.py`); synthetic tests are self-consistent, real-frame injection S/N is not until updated. |
 | `tests/integration/test_pipeline_e2e.py` | Still cannot run (undefined fixture `test_dataset`, old result attributes); needs rewriting for the new products. |
@@ -59,6 +59,15 @@ Owner: user + next session. Target tasks are in `specs/001-galaxy-spec-pipeline/
 | CONFIRMED depends on what else is in the slit | With six sources of S/N_opt 60–250 injected, the five real objects keep CONFIRMED in 26 of 60 cases, against 10 of 10 without. They stay listed, so check the review page (004). |
 | Defective columns 515, 560, 626, 698, 722, 736 | Give strong negative peaks beside false candidates. Flat-field correction there not checked (003/T020). |
 
+## Feature 007 — open items and caveats
+
+| Item | Status |
+|---|---|
+| Two objects that are one peak in the image | Never listed (0 of 20 at 12 columns and FWHM 2.7″). Click the second one on the page. |
+| Flux of faint companions | On a real frame 4–11% too low at S/N_opt 60, mostly 15–30% too low at 10–20 (007 report §2). Cause not found. |
+| Pairs beside the amplifier joint (column 1024) | Bumps occur there without sky light, and light is exchanged between the two spectra near 7600–8000 Å. Flag `amplifier_joint`. |
+| Order of work | Code came before plan, upstream check and real-frame injection (007 research, first paragraph). |
+
 ## Feature 004 — open items and caveats
 
 | Item | Status |
@@ -66,6 +75,7 @@ Owner: user + next session. Target tasks are in `specs/001-galaxy-spec-pipeline/
 | Warm detector | At CCDTEMP near 190 K (2025-08-19; also the calibrations of 2025-06 and 2025-07) the dark signal is 2100–2600 ADU in 900 s, against about 115 ADU in 1800 s at 165 K. Its fixed pattern hides faint sources. The frame is marked `WARMDET`; dark frames of the same length are needed to recover it. |
 | `defective_column` on real sources | One real source in the tuning night sits on a 3.5% defect and carries the flag. The flag never removes a candidate. |
 | Bright stars | Found: 96% of simulated saturated stars, 0 of 1920 normal stars and galaxies. Weakest case: long bleed trails in poor seeing (FWHM 1.7″), 86%. Trails longer than 30″ or stars within 16″ of the image edge can be missed. |
+| Real marks on recurring columns | 11 of 43 real marks on the held-out nights lie on columns that also show candidates on unrelated fields. Unsettled (004 report §5). |
 | Crowded slit, scattered starlight | Broad light beside a bright star can still be extracted (750/757 on 2025-02-01). It carries `bright_star`; mark it not real. |
 
 ## Feature 002 — open items and caveats
