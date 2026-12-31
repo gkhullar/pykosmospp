@@ -11,7 +11,7 @@ Run on 2026-12-31. `SORTED` is the folder written by `kosmos-reduce inventory RA
 | SC-003 ≥ 90% of S/N_opt ≥ 30 listed | **met**: 39 of 39, §2 | `scripts/source_recovery.py` |
 | SC-004 all 20 frames reduced or stopped with a reason | **met**: 20 reduced, 0 stopped. Four short or shallow frames show no object above the extraction limit | — |
 | SC-005 red low unchanged | **met**: 20 products of two frames, every value identical to v0.4 | `scripts/compare_products.py OLD NEW` |
-| SC-006 held-out night searched once | **met**: 2026-01-18, after commit `c4c21f8` froze the limits | §2 |
+| SC-006 held-out night searched once | **met**: 2026-01-18, after commit `93bb5e1` froze the limits | §2 |
 
 ## 2. Added sources
 
@@ -40,7 +40,9 @@ source is often found by the joint search only (z 5–9).
 - Independent check: Mg b (5175 Å) and Na D (5890 Å) of foreground stars in two blue frames lie at their rest wavelengths.
 - Flexure between the first and the last arc set of a night: 0.24 Å (2026-01-18), 1.24 Å (2026-01-20). The nearest set is used,
   and the remaining shift is taken out with the sky lines.
-- With so few blue sky lines the scatter does not test the solution below 5461 Å.
+- With so few blue sky lines the scatter does not test the solution below 5461 Å. The Balmer lines of three stars do: measured minus rest is
+  +0.7 to +1.5 Å at Hγ (4340 Å), −0.2 to +0.3 Å at Hβ and −0.7 to −0.1 Å at Hα (scratch measurement, stellar velocities unknown). The
+  difference between Hγ and Hα, 1.2–2.1 Å, does not depend on velocity much and shows a stretch that a constant shift cannot remove.
 
 ## 4. Detector at 2×2 (FR-007)
 

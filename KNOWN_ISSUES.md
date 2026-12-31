@@ -51,7 +51,7 @@ the repository.
 |---|---|
 | Second-order light | No order-blocking filter was used. Red spectra carry `ORDER2`; the size of the effect is not measured. |
 | Red centre slit | One night on sky, so nothing could be held out. |
-| Blue sky lines | 5–7 lines, none below 5461 Å except Hg 4358: the correction is a constant. |
+| Blue sky lines | 5–7 lines, none below 5461 Å except Hg 4358: the correction is a constant. Balmer lines of stars suggest errors up to 1.5 Å near 4340 Å (005 report §3). |
 | Bright sky lines at 2×2 | Residuals 1.3–1.4 times the noise. |
 | No human marks | Pages of all 20 frames wait for the observer (005/T019). |
 
