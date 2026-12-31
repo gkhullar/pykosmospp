@@ -97,3 +97,13 @@ def test_cli_inventory(night, tmp_path, capsys):
     out = capsys.readouterr().out
     assert "red 2.0-low 1x1" in out and "not supported" in out
     assert cli.main(["inventory", str(tmp_path / "nothing")]) == cli.EXIT_INVALID_INPUT
+
+
+def test_a_file_linked_twice_is_used_once(night, tmp_path):
+    folder = sort_night(inventory(night), tmp_path / "sorted")[1]
+    for kind in ("biases", "science"):                                         # as cloud storage leaves them after a conflict
+        link = sorted((folder / kind).iterdir())[0]
+        link.with_name(f"{link.stem} 2.fits").symlink_to(link.resolve())
+    found = discover_fits_files(folder)
+    assert {k: len(v) for k, v in found.items()} == {"bias": 4, "flat": 2, "arc": 1, "science": 2}
+    assert not any(" 2" in p.name for v in found.values() for p in v)

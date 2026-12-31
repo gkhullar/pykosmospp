@@ -91,7 +91,8 @@ def discover_fits_files(input_dir: Path) -> Dict[str, List[Path]]:
     
     files_by_type = {ftype: [] for ftype in subdir_map.values()}
     
-    # Scan each subdirectory
+    # Scan each subdirectory; a file reached through two links is one exposure (cloud storage makes 'name 2.fits' copies of links)
+    seen = set()
     for subdir_name, frame_type in subdir_map.items():
         subdir_path = input_dir / subdir_name
         
@@ -101,7 +102,10 @@ def discover_fits_files(input_dir: Path) -> Dict[str, List[Path]]:
         # Find all FITS files
         fits_files = list(subdir_path.glob('*.fits')) + list(subdir_path.glob('*.fit'))
         
-        for fits_file in fits_files:
+        for fits_file in sorted(fits_files, key=lambda p: (len(p.name), p.name)):
+            if fits_file.resolve() in seen:
+                continue
+            seen.add(fits_file.resolve())
             # Verify file type from FITS header
             try:
                 header = read_header(fits_file)
