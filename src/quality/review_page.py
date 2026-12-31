@@ -255,10 +255,12 @@ def review_frame(reduced_dir, frame: str, config: Optional[Dict] = None, blind: 
             columns = [float(r["column"]) for r in rows]
             objects = identify_objects(solution, columns, field.cube, field.pixscale, bands, zeropoints=field.zeropoints)
             whole, thumbs = _sky_panels(solution, field, columns)
-            note = (f"Slit matched to the image ({html.escape(field.source)}): position angle {solution.pa:.1f}&deg;, "
+            how = "Slit angle and direction taken from the header, position fitted to the image" if solution.from_header else "Slit matched to the image"
+            note = (f"{how} ({html.escape(field.source)}): position angle {solution.pa:.1f}&deg;, "
                     f"correlation {solution.correlation:.2f}, next best {solution.runner_up:.2f}.")
             if not solution.secure:
-                note += " <b>The match is ambiguous: do not trust the sky images below.</b>"
+                note += (" <b>The position along the slit is only the best guess: the circles may be shifted along or across it.</b>"
+                         if solution.from_header else " <b>The match is ambiguous: do not trust the sky images below.</b>")
             if not field.has_sky:
                 note += " The image has no WCS, so there are no sky positions."
     except (OSError, ValueError) as exc:

@@ -306,6 +306,7 @@ class PipelineRunner:
 
     def _write(self, result: FrameResult, frame, fo, mask, arc_path: Path) -> None:
         """1D spectra (FITS table), sky-subtracted 2D frame and QA figures."""
+        from .quality.slit_identify import header_slit_pa
         from .quality.spectrum_plots import plot_2d, plot_arc_solution, plot_spectra, use_project_style
         name, head = result.path.stem, fits.getheader(result.path)
         prov = dict(OBJNAME=head.get('OBJNAME', ''), SRCFILE=result.path.name, ARCFILE=arc_path.name, PIPEVER=__version__,
@@ -314,6 +315,9 @@ class PipelineRunner:
                     GAIN=self.config['detector']['gain'], RDNOISE=self.config['detector']['readnoise'],
                     **result.detector,
                     FIELDRA=str(head.get('RA', '')), FIELDDEC=str(head.get('DEC', '')))
+        slit_pa = header_slit_pa(head)
+        if slit_pa is not None:
+            prov['SLITPA'] = slit_pa                 # degrees; detector columns increase this way
         for obj in result.spectra:
             out = self.output_dir / 'spectra_1d' / f"{name}_x{obj.meta['TRCX']:04.0f}.fits"
             obj.table.meta.update(prov)

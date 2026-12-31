@@ -45,6 +45,26 @@ def test_match_slit_recovers_known_placement(pa, offset, scale, direction):
     assert abs((dec - 30.0) * 3600 - n) < 1.0
 
 
+@pytest.mark.parametrize("pa,direction", [(117.0, 1), (75.0, -1)])
+def test_known_slit_angle_is_kept_when_the_light_cannot_decide(pa, direction):
+    """A faint field fits many placements; with the header angle the slit may only shift, not turn or flip."""
+    im = star_field(4, count=150)
+    scale, zero = 0.259, 1030                     # column of the image centre
+    prof, start = observe(im, pa, 1.0, scale, direction, start=-direction * (zero - 465) * 0.259)
+    prof = prof + np.random.default_rng(5).normal(0, 0.4, prof.size)
+    cols, slit_pa = np.arange(465, 1465), pa if direction > 0 else pa + 180
+    sol = si.match_slit(prof, cols, im, PIX, slit_pa=slit_pa)
+    assert abs(sol.pa - pa) <= 1.0 and sol.direction == direction and sol.from_header
+    s = np.array(sol.offsets(np.array([1008.0])))
+    assert np.hypot(*s[:, 0]) < 30                # the pointing stays near the middle of the slit
+
+
+def test_slit_angle_from_the_header():
+    assert si.header_slit_pa({"OBJANGLE": 27.0}) == 117.0
+    assert si.header_slit_pa({"OBJANGLE": -15.0}) == 75.0
+    assert si.header_slit_pa({}) is None
+
+
 def test_match_slit_wrong_field_is_not_secure():
     prof, _ = observe(star_field(1), 27.0, -4.0, 0.259, 1)
     for seed in (2, 3):

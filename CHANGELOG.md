@@ -20,6 +20,8 @@ Everything from 2026-12-30 on, starting with feature 004 and tests on many night
 - `scripts/dither_check.py`: test candidates by their motion between two telescope positions
 
 ### Changed
+- Review page and `identify`: if the light alone does not place the slit securely, its angle and direction now come from the header
+  (`SLITPA`); before, faint fields could be drawn with the slit at a wrong angle
 - The master bias uses every bias of the night: each is levelled on its overscan, exposed ones are rejected
 - A set-up without tested support stops with a message
 - Frame type comes from lamps and header before the file name; headers with invalid WCS cards are read
