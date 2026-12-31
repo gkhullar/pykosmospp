@@ -175,6 +175,9 @@ def cmd_reduce(args):
         reduced_data_list = runner.run()
         
         logger.info(f"✓ Reduced {len(reduced_data_list)} frames, {sum(len(r.spectra) for r in reduced_data_list)} spectra")
+        if config.get('review', {}).get('enabled', False):
+            from .quality.review_page import closing_lines
+            print('\n'.join(closing_lines(args.output_dir)))
         return EXIT_SUCCESS
     
     except CriticalPipelineError as e:
@@ -418,6 +421,7 @@ def add_review_arguments(p):
     p.add_argument('reduced_dir', type=Path, help='Output directory of a previous reduction')
     p.add_argument('--frame', required=True, metavar='STEM', help='Science frame, e.g. science.0025')
     p.add_argument('--decisions', type=Path, metavar='CSV', help='Add the decisions saved from the review page')
+    p.add_argument('--blind', action='store_true', help='Hide significances and flags on the page')
     p.add_argument('--real', type=float, action='append', default=[], metavar='COLUMN', help='Mark as real (repeatable)')
     p.add_argument('--not-real', type=float, action='append', default=[], metavar='COLUMN',
                    help='Mark as not real (repeatable)')
@@ -439,10 +443,96 @@ def cmd_review(args):
             path = decisions_path(args.reduced_dir, args.frame)
             write_decisions(path, merge_decisions(read_decisions(path), new))
             logger.info(f'{len(new)} decisions recorded in {path}. Reduce the frame again to apply them.')
-        logger.info(f'Review page: {review_frame(args.reduced_dir, args.frame, image_config(args))}')
+        logger.info(f'Review page: {review_frame(args.reduced_dir, args.frame, image_config(args), blind=args.blind or None)}')
     except (OSError, ValueError) as exc:
         logger.error(f'Review failed: {exc}')
         return EXIT_INVALID_INPUT
+    return EXIT_SUCCESS
+
+
+def add_apply_arguments(p):
+    """Arguments of ``kosmos-reduce apply``."""
+    p.add_argument('reduced_dir', type=Path, help='Output directory of a previous reduction')
+    p.add_argument('--decisions', type=Path, nargs='+', default=[], metavar='PATH',
+                   help='Saved decision files, or the folder that contains them (default: files already in review/)')
+    return p
+
+
+def _last_run(reduced_dir, frame):
+    """(input folder, configuration) of the last run that reduced ``frame``."""
+    import yaml
+    for path in sorted(reduced_dir.glob('provenance_*.yaml'), reverse=True):
+        record = yaml.safe_load(path.read_text())
+        if frame in [Path(p).stem for p in record['files']['science']]:
+            return Path(record['files'].get('input_dir') or Path(record['files']['science'][0]).parent.parent), record['config']
+    raise FileNotFoundError(f'No provenance file in {reduced_dir} mentions {frame}; reduce it again')
+
+
+def cmd_apply(args):
+    """Store saved decisions and reduce the frames again whose decisions changed. Nothing changes if a file is wrong."""
+    from astropy.io import fits
+    from astropy.table import Table
+    from .extraction.review import apply_decisions, check_same, collect_decision_files, decisions_path, merge_decisions, read_decisions, write_decisions
+    from .quality.review_page import closing_lines
+    logger, out = logging.getLogger(__name__), args.reduced_dir
+    try:
+        tables = {p.name[:-len('_candidates.ecsv')]: p for p in sorted((out / 'review').glob('*_candidates.ecsv'))}
+        if not tables:
+            raise FileNotFoundError(f'{out} contains no reduced frames')
+        observed = {f: str(fits.getheader(out / 'reduced_2d' / f'{f}_skysub.fits').get('DATEOBS', '')) for f in tables}
+        new, ignored = collect_decision_files(args.decisions, observed)
+        for line in ignored:
+            print(f'Ignored {line}')
+        todo = {}
+        for frame, path in tables.items():
+            table = Table.read(path)
+            marks = merge_decisions(read_decisions(decisions_path(out, frame)), new.get(frame, []))
+            rows = [dict(column=float(c), decision='', note='', same_as=float('nan')) for c in table['column']]
+            for d in apply_decisions(rows, marks):
+                logger.warning(f"{frame}: the decision about column {d['column']:.0f} matches no candidate")
+            check_same(rows)
+            before = ['' if hasattr(d, 'mask') else str(d) for d in table['decision']]
+            if frame in new or [r['decision'] for r in rows] != before:
+                todo[frame] = marks
+        runs = {frame: _last_run(out, frame) for frame in todo}
+    except (OSError, ValueError) as exc:
+        logger.error(f'Nothing was changed: {exc}')
+        return EXIT_INVALID_INPUT
+    if not todo:
+        print('No new decisions.')
+    try:
+        for frame, marks in todo.items():
+            write_decisions(decisions_path(out, frame), marks, observed[frame])
+            raw, config = runs[frame]
+            PipelineRunner(raw, out, config=config, science=[frame]).run()
+    except CriticalPipelineError as exc:
+        logger.error(f'Pipeline error: {exc}')
+        return EXIT_INVALID_INPUT
+    print('\n'.join(closing_lines(out)))
+    return EXIT_SUCCESS
+
+
+def add_inventory_arguments(p):
+    """Arguments of ``kosmos-reduce inventory``."""
+    p.add_argument('folder', type=Path, help='Folder with raw data of one or more nights')
+    p.add_argument('--sort', type=Path, metavar='DIR', help='Link each night and set-up into DIR, ready to reduce')
+    p.add_argument('--table', type=Path, metavar='FILE', help='Write one row per exposure (.csv or .ecsv)')
+    return p
+
+
+def cmd_inventory(args):
+    """List nights, set-ups and problems from the headers; optionally sort the frames with links."""
+    from .io.inventory import inventory, sort_night, summary_lines
+    try:
+        table = inventory(args.folder)
+    except FileNotFoundError as exc:
+        logging.getLogger(__name__).error(str(exc))
+        return EXIT_INVALID_INPUT
+    print("\n".join(summary_lines(table)))
+    if args.table is not None:
+        table.write(args.table, overwrite=True)
+    if args.sort is not None:
+        print("\n".join(f"Sorted: {folder}" for folder in sort_night(table, args.sort)))
     return EXIT_SUCCESS
 
 
@@ -561,7 +651,18 @@ Examples:
         help='Review page: decide which candidates are real'
     ))
 
+    add_apply_arguments(subparsers.add_parser('apply', help='Apply the decisions saved from the review pages'))
+    add_inventory_arguments(subparsers.add_parser('inventory', help='List nights and set-ups of raw data'))
+
     argv = sys.argv[1:] if argv is None else list(argv)
+    if argv and argv[0] == 'apply':
+        setup_logging()
+        return cmd_apply(add_apply_arguments(argparse.ArgumentParser(
+            prog='kosmos-reduce apply', description='Apply the decisions saved from the review pages')).parse_args(argv[1:]))
+    if argv and argv[0] == 'inventory':
+        setup_logging()
+        return cmd_inventory(add_inventory_arguments(argparse.ArgumentParser(
+            prog='kosmos-reduce inventory', description='List nights and set-ups of raw data')).parse_args(argv[1:]))
     if argv and argv[0] == 'calibrate':
         cal_args = add_calibrate_arguments(argparse.ArgumentParser(
             prog='kosmos-reduce calibrate',

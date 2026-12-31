@@ -100,7 +100,8 @@ data/
 ```bash
 kosmos-reduce data/ --output-dir reduced/
 kosmos-reduce identify reduced/ --frame science.0001 --image-source legacy    # or --image my_frames/
-kosmos-reduce review reduced/ --frame science.0001                             # writes reduced/review/science.0001_review.html
+# open reduced/review/index.html, mark the candidates, save, then:
+kosmos-reduce apply reduced/ --decisions ~/Downloads
 ```
 
 **3. Read a spectrum**

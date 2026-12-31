@@ -19,3 +19,10 @@ Dates are UT. Exposures are spectra of the sky longer than 100 s.
 1. Limits may be changed on the tuning nights only, and are frozen in one commit before a held-out night is searched.
 2. Held-out nights are searched once with the frozen limits. The observer marks some of their frames with flags and z hidden.
 3. If a limit is changed after that, these nights no longer count as held out.
+
+**Found on the tuning nights (2026-12-31)**
+
+- 2025-08-19 was taken with a warm detector (191 K). Nothing is extracted, so it sets no limit.
+- 2025-02-01 has two telescope positions per target. Sources move by the offset, defects do not (`scripts/dither_check.py`), so its
+  candidates can be judged without an observer. No limit of `config/kosmos_defaults.yaml` needed a change; the new
+  `star_radius` keeps its value from the plan.

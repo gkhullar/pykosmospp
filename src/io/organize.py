@@ -7,6 +7,7 @@ Per tasks.md T020, T029.
 
 from pathlib import Path
 from typing import List, Dict, Tuple
+from .inventory import frame_kind, read_header
 from astropy.io import fits
 
 
@@ -103,8 +104,11 @@ def discover_fits_files(input_dir: Path) -> Dict[str, List[Path]]:
         for fits_file in fits_files:
             # Verify file type from FITS header
             try:
-                header = fits.getheader(fits_file)
+                header = read_header(fits_file)
                 image_type = header.get('IMAGETYP', '').lower()
+                kind = frame_kind(header, fits_file.name)
+                if kind != _classify_by_imagetyp(image_type):      # the lamps contradict IMAGETYP
+                    image_type = {'science': 'object'}.get(kind, kind)
                 
                 # Match image type to expected frame type
                 if _matches_frame_type(image_type, frame_type):

@@ -28,6 +28,7 @@ from ..conventions import KOSMOS_PLATE_SCALE
 from .field_image import LEGACY_SOFTENING, FieldImage, load_images, load_legacy
 
 logger = logging.getLogger(__name__)
+DEFAULT_DRIFT = 17.0         # px end to end, as joint.default_drift
 
 CUTOUT_URL = ("https://www.legacysurvey.org/viewer/fits-cutout?ra={ra:.6f}&dec={dec:.6f}"
               "&layer={layer}&pixscale={pixscale}&bands={bands}&size={size}")
@@ -279,15 +280,19 @@ def match_frame(reduced_dir, frame: str, field: FieldImage) -> SlitSolution:
     """Place the slit of a reduced frame on ``field``, following the most significant trace."""
     reduced_dir = Path(reduced_dir)
     tables = [Table.read(f) for f in sorted((reduced_dir / "spectra_1d").glob(f"{frame}_x*.fits"))]
-    if not tables:
-        raise FileNotFoundError(f"No spectra of {frame} in {reduced_dir / 'spectra_1d'}")
-    best = max(tables, key=lambda t: t.meta["TRCZ"])
-    best.sort("row")
     with fits.open(reduced_dir / "reduced_2d" / f"{frame}_skysub.fits") as h:
         skysub, mask, sky = (h[k].data.astype(float) for k in ("SKYSUB", "MASK", "SKY"))
+    if tables:
+        best = max(tables, key=lambda t: t.meta["TRCZ"])
+        best.sort("row")
+        track = np.array(best["column"], float)
+    else:                                        # nothing extracted: the usual drift of KOSMOS traces is close enough
+        track = skysub.shape[1] / 2 + DEFAULT_DRIFT * np.linspace(-0.5, 0.5, skysub.shape[0])
     level = np.median(sky[1800:3300], axis=0)
     lit = np.flatnonzero(level > 0.3 * np.percentile(level, 90))
-    cols, prof = slit_profile(skysub, mask, np.array(best["column"], float), (int(lit[0]) + 15, int(lit[-1]) - 15))
+    if lit.size < 100:
+        raise ValueError("The sky is too faint to see the ends of the slit")
+    cols, prof = slit_profile(skysub, mask, track, (int(lit[0]) + 15, int(lit[-1]) - 15))
     solution = match_slit(prof, cols, field.match_plane, field.pixscale, ra0=field.ra0, dec0=field.dec0,
                           softening=field.softening)
     if not solution.secure:

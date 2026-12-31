@@ -5,6 +5,7 @@ import html
 import io
 import json
 import logging
+import shlex
 import warnings
 from pathlib import Path
 from typing import Dict, Optional
@@ -15,7 +16,9 @@ from astropy.table import Table
 from numpy.polynomial import legendre
 from scipy.ndimage import gaussian_filter1d
 
-from ..extraction.review import DECISIONS, apply_decisions, decisions_path, read_decisions
+from ..extraction.evidence import add_stars
+from ..extraction.review import DECISIONS, apply_decisions, decisions_path, read_decisions, review_state
+from .bright_stars import find_bright_stars
 from .field_image import load_field_image
 
 logger = logging.getLogger(__name__)
@@ -28,27 +31,35 @@ FLAG_TEXT = {
     "straight_trace": "Parallel to the detector columns, like the column pattern.",
     "near_bright_or_edge": "Close to a bright object or the end of the slit: may be left-over light.",
 }
+NOT_CHECKED = {"defect": "Defective columns: not checked, too much of the flat is saturated.",
+               "star": "Bright stars: not checked, there is no image or no secure slit match."}
 FOUND_TEXT = dict(loop="main search only", joint="joint search only", both="both searches")
 
 CSS = """body{font:16px/1.45 system-ui,sans-serif;margin:0;color:#191919;background:#f5f5f5}
 header,main{max-width:1180px;margin:auto;padding:16px}header p{max-width:75ch}img{max-width:100%}
 .card{background:#fff;border:1px solid #ddd;border-left:6px solid #bbb;border-radius:6px;padding:12px 16px;margin:14px 0}
-.card.real{border-left-color:#0a7d1a}.card.not_real{border-left-color:#c62f30}.card.unsure{border-left-color:#c98500}
+.card.real{border-left-color:#0a7d1a}.card.not_real{border-left-color:#c62f30}.card.same{border-left-color:#5b6bbf}.card.unsure{border-left-color:#c98500}
 .card h2{font-size:18px;margin:0 0 4px}.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .strip{flex:1 1 560px;min-width:0}.thumb{flex:0 0 230px;width:230px}.facts{margin:2px 0;color:#444}
 .flag{color:#8a4b00;margin:2px 0}label{margin-right:16px;white-space:nowrap}
 input[type=text]{width:min(420px,90%);font:inherit;padding:3px 6px}
 #bar{position:sticky;bottom:0;background:#fff;border-top:1px solid #ccc;padding:10px 16px;text-align:center}
-button{font:inherit;padding:6px 16px}"""
+button,select{font:inherit;padding:6px 16px}.check{color:#a32a00;font-weight:600}
+code{background:#eee;padding:2px 6px;border-radius:4px;word-break:break-all}table{border-collapse:collapse;width:100%;background:#fff}
+td,th{border:1px solid #ddd;padding:8px 12px;text-align:left}ol{max-width:75ch}"""
 
-SCRIPT = """const FILE=__FILE__,cards=[...document.querySelectorAll('.card')];
+SCRIPT = """const FILE=__FILE__,OBS=__OBS__,cards=[...document.querySelectorAll('.card')];
 function choice(c){const r=c.querySelector('input[type=radio]:checked');return r?r.value:''}
 function show(){let n=0;cards.forEach(c=>{const d=choice(c);c.className='card '+d;if(d)n++});
-document.getElementById('count').textContent=n+' of '+cards.length+' decided'}
+document.getElementById('count').textContent=n==cards.length?'All '+n+' decided':(cards.length-n)+' of '+cards.length+' undecided'}
+cards.forEach(c=>c.querySelector('select').addEventListener('change',()=>{c.querySelector('[value=same]').checked=true;show()}));
+const copy=document.getElementById('copy');if(copy)copy.onclick=()=>navigator.clipboard.writeText(document.getElementById('cmd').textContent);
 document.addEventListener('change',show);show();
-document.getElementById('save').onclick=()=>{let t='column,decision,note\\n';
-cards.forEach(c=>{const d=choice(c);if(!d)return;const q=c.querySelector('input[type=text]').value.replace(/"/g,'""');
-t+=c.dataset.column+','+d+',"'+q+'"\\n'});const a=document.createElement('a');
+document.getElementById('save').onclick=()=>{let t='column,decision,same_as,note,date_obs\\n',bad='';
+cards.forEach(c=>{const d=choice(c);if(!d)return;const s=d=='same'?c.querySelector('select').value:'';
+if(d=='same'&&!Number(s))bad=c.querySelector('h2').textContent;const q=c.querySelector('input[type=text]').value.replace(/"/g,'""');
+t+=c.dataset.column+','+d+','+s+',"'+q+'",'+OBS+'\\n'});
+if(bad){alert('Choose the other object for: '+bad);return}const a=document.createElement('a');
 a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download=FILE;a.click()};"""
 
 
@@ -140,23 +151,59 @@ def _number(v) -> str:
     return f"{v:.1f}" if np.isfinite(v) else "&ndash;"
 
 
-def _card(i, row, strip, thumb, objects, bands, mask_z) -> str:
+def _evidence(row) -> str:
+    """Flags in plain words with their numbers."""
+    flags, out = set(str(row["flags"]).split(",")), []
+    if "defective_column" in flags:
+        out.append(f"Runs along detector column {row['defect_col']:.0f}, where the flat is {100 * row['defect_depth']:.0f}% low: "
+                   "may be a detector defect.")
+    if "shares_light" in flags:
+        out.append(f"Overlaps the stronger candidate at column {row['overlap_with']:.0f} over {100 * row['overlap_share']:.0f}% of "
+                   "the frame: may be the same light.")
+    if "bright_star" in flags:
+        out.append(f"{row['star_distance']:.1f}&Prime; from a bright star ({int(row['star_pixels'])} saturated pixels in the image): may be "
+                   "its scattered light.")
+    out += [text for f, text in FLAG_TEXT.items() if f in flags]
+    out += [text for f, text in NOT_CHECKED.items() if f in str(row.get("not_checked", "")).split(",")]
+    return "".join(f'<p class="flag">{t}</p>' for t in out)
+
+
+def _apply_command(reduced_dir: Path) -> str:
+    return f"kosmos-reduce apply {shlex.quote(str(reduced_dir.resolve()))} --decisions ~/Downloads"
+
+
+def _order(row):
+    """Not extracted and undecided first, by joint z; main-search z is unreliable in a crowded slit."""
+    zj, zl = float(row["z_joint"]), float(row["z_loop"])
+    return (bool(row["extracted"]), not np.isfinite(zj), -zj if np.isfinite(zj) else -zl)
+
+
+def _card(i, row, strip, thumb, objects, bands, mask_z, columns, blind) -> str:
     column = float(row["column"])
     found = FOUND_TEXT[str(row["found_by"])]
     if str(row["found_by"]) == "loop" and row["z_loop"] >= mask_z:
         found = "main search (too bright for the joint search, which looks for faint sources beside it)"
     facts = [f"Found by {found}", f"z main {_number(row['z_loop'])}",
              f"z joint {_number(row['z_joint'])}", "extracted" if row["extracted"] else "not extracted"]
-    if row["n_negative"] >= 0:
+    if blind:
+        facts = []
+    elif row["n_negative"] >= 0:
         facts.append(f"{row['n_negative']} negative peaks in this frame are at least as strong")
     if objects is not None:
         if np.isfinite(objects["ra"][i]):
             facts.append(f"RA {objects['ra'][i]:.5f}, Dec {objects['dec'][i]:+.5f}")
         facts += [f"{html.escape(b)} = {objects[b][i]:.1f}" for b in bands if np.isfinite(objects[b][i])]
-    flags = "".join(f'<p class="flag">{FLAG_TEXT[f]}</p>'
-                    for f in dict.fromkeys(str(row["flags"]).split(",")) if f in FLAG_TEXT)
+    flags = "" if blind else _evidence(row)
+    if not blind and not row["extracted"] and not row["decision"]:
+        flags = '<p class="check">not extracted, please check</p>' + flags
+    chosen = float(row.get("same_as", np.nan))
+    if not np.isfinite(chosen) and not blind:
+        chosen = float(row.get("overlap_with", np.nan))
+    options = "".join(f'<option value="{c:.1f}"{" selected" if abs(c - chosen) <= 6 else ""}>column {c:.0f}</option>'
+                      for c in sorted(columns) if c != column)
     radios = "".join(f'<label><input type="radio" name="d{i}" value="{v}"{" checked" if row["decision"] == v else ""}> '
                      f'{v.replace("_", " ")}</label>' for v in DECISIONS)
+    radios = radios.replace("> same</label>", f"> same as</label> <select aria-label=\"Same object as\"><option>choose</option>{options}</select>&emsp;")
     sky = f'<img class="thumb" src="{thumb}" alt="Sky image at candidate {i + 1}">' if thumb else ""
     return (f'<section class="card" data-column="{column:.1f}"><h2>{i + 1}. Column {column:.0f}</h2>'
             f'<p class="facts">{" &middot; ".join(facts)}</p>{flags}<div class="row">'
@@ -165,8 +212,22 @@ def _card(i, row, strip, thumb, objects, bands, mask_z) -> str:
             "</section>")
 
 
-def review_frame(reduced_dir, frame: str, config: Optional[Dict] = None) -> Path:
-    """Write ``review/<frame>_review.html`` from the products of a reduction and return its path."""
+def _check_stars(rows, objects, field, solution, settings: dict, table: Table, path: Path) -> None:
+    """Flag candidates beside saturated stars (004 US4) and store the result in the candidate table."""
+    checked = objects is not None and solution.secure
+    stars = find_bright_stars(field.cube, field.bands) if checked else None
+    add_stars(rows, objects["east"] if checked else (), objects["north"] if checked else (), stars, field, settings.get("star_radius", 11.0))
+    by_column = {float(r["column"]): r for r in rows}
+    for key in ("star_distance", "star_pixels", "flags", "not_checked"):
+        table[key] = [by_column[float(c)][key] for c in table["column"]]
+    table.write(path, overwrite=True)
+
+
+def review_frame(reduced_dir, frame: str, config: Optional[Dict] = None, blind: Optional[bool] = None) -> Path:
+    """Write ``review/<frame>_review.html`` from the products of a reduction and return its path.
+
+    ``blind`` (default: ``review.blind``) hides significances and flags and sorts by column, for marks used as a test.
+    """
     from .slit_identify import identify_objects, match_frame
     from .spectrum_plots import use_project_style
     reduced_dir, config = Path(reduced_dir), config or {}
@@ -179,8 +240,12 @@ def review_frame(reduced_dir, frame: str, config: Optional[Dict] = None) -> Path
     u = np.linspace(-1, 1, skysub.shape[0])
     rows = [{k: "" if v is np.ma.masked else v for k, v in zip(table.colnames, r)} for r in table]     # empty text reads as masked
     apply_decisions(rows, read_decisions(decisions_path(reduced_dir, frame)))
+    blind = bool((config.get("review") or {}).get("blind", False)) if blind is None else blind
+    rows.sort(key=(lambda r: float(r["column"])) if blind else _order)
 
-    objects, bands, whole, thumbs = None, [], "", []
+    warm = ("<p class=\"check\">The detector was warm: the dark signal is far above normal and hides faint sources. An empty list "
+            "does not mean an empty slit.</p>" if head.get("WARMDET") else "")
+    objects, bands, whole, thumbs, field, solution = None, [], "", [], None, None
     note = "No image was chosen (<code>identify.image_source</code>), so only the 2D frame is shown."
     use_project_style()
     try:
@@ -199,23 +264,83 @@ def review_frame(reduced_dir, frame: str, config: Optional[Dict] = None) -> Path
     except (OSError, ValueError) as exc:
         logger.warning(f"{frame}: no sky image on the review page ({exc})")
         note = f"The sky image could not be used: {html.escape(str(exc))}"
+    evidence = config.get("evidence") or {}
+    if rows and evidence.get("enabled", True):
+        _check_stars(rows, objects, field, solution, evidence, table, table_path)
 
     cards = [_card(i, r, _strip(skysub, mask, legendre.legval(u, np.asarray(r["track"], float))),
-                   thumbs[i] if thumbs else "", objects, bands, (config.get("joint") or {}).get("mask_z", 25.0)) for i, r in enumerate(rows)]
-    name, csv_name = html.escape(frame), decisions_path(reduced_dir, frame).name
+                   thumbs[i] if thumbs else "", objects, bands, (config.get("joint") or {}).get("mask_z", 25.0),
+                   [float(q["column"]) for q in rows], blind) for i, r in enumerate(rows)]
+    when = str(head.get("DATEOBS", ""))
+    stamp = "".join(c for c in when.split(".")[0] if c.isalnum())
+    name, csv_name = html.escape(frame), f"{frame}_{stamp}_decisions.csv" if stamp else decisions_path(reduced_dir, frame).name
+    command = html.escape(_apply_command(reduced_dir))
     whole = f'<img src="{whole}" alt="Slit on the sky image with numbered candidates">' if whole else ""
-    script = SCRIPT.replace("__FILE__", json.dumps(csv_name))
+    script = SCRIPT.replace("__FILE__", json.dumps(csv_name)).replace("__OBS__", json.dumps(when))
     page = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Review {name}</title>
 <meta name="viewport" content="width=device-width,initial-scale=1"><style>{CSS}</style></head><body><header>
 <h1>{name}: which candidates are real?</h1>
 <p>The list is meant to be complete, not pure: expect false ones. Each strip follows the candidate's own track, so a real
 source is a <b>horizontal</b> line between the dashes along most of the frame. Detector columns cross at an angle.</p>
-<p>{note}</p>
-<p>When done, press <b>Save decisions</b>, move the file to <code>review/{html.escape(csv_name)}</code> in the output
-directory, and reduce the frame again: candidates marked real are extracted, those marked not real are dropped.</p>
+<p>{note}</p>{warm}
+<ol><li>Mark each candidate. Use <b>same as</b> for a second track on the light of another one, and <b>unsure</b> freely.</li>
+<li>Press <b>Save decisions</b> at the bottom. The file goes to your downloads folder.</li>
+<li>Do the same on the other pages (<a href="index.html">all frames</a>), then run:<br><code id="cmd">{command}</code>
+<button id="copy">Copy</button><br>Objects marked real are extracted; those marked not real or same are dropped.</li></ol>
 {whole}</header><main>{"".join(cards) or "<p>No candidates.</p>"}</main>
 <div id="bar"><span id="count"></span> <button id="save">Save decisions</button></div>
 <script>{script}</script></body></html>"""
     out = reduced_dir / "review" / f"{frame}_review.html"
+    out.write_text(page, encoding="utf-8")
+    return out
+
+
+def frame_states(reduced_dir) -> list:
+    """Per reduced frame: name, target, candidates, undecided, extracted, review state."""
+    reduced_dir, out = Path(reduced_dir), []
+    for path in sorted((reduced_dir / "review").glob("*_candidates.ecsv")):
+        frame = path.name[:-len("_candidates.ecsv")]
+        table = Table.read(path)
+        rows = [dict(column=float(r["column"]), decision="", note="") for r in table]
+        apply_decisions(rows, read_decisions(decisions_path(reduced_dir, frame)))
+        image = reduced_dir / "reduced_2d" / f"{frame}_skysub.fits"
+        head = fits.getheader(image) if image.exists() else {}
+        out.append(dict(frame=frame, target=str(head.get("OBJNAME", "")), warm=bool(head.get("WARMDET", False)), candidates=len(rows),
+                        undecided=sum(not r["decision"] for r in rows), extracted=int(np.sum(table["extracted"])) if len(table) else 0,
+                        state=review_state(rows)))
+    return out
+
+
+STATE_TEXT = dict(none="not reviewed", partial="partly reviewed", complete="reviewed")
+
+
+def closing_lines(reduced_dir) -> list:
+    """What was found and what to do next, for the end of a run."""
+    reduced_dir, states = Path(reduced_dir), frame_states(reduced_dir)
+    todo = [s for s in states if s["undecided"]]
+    lines = [f"{len(states)} frames reduced, {len(todo)} need your review:" if todo else f"{len(states)} frames reduced, none needs review."]
+    lines += [f"  {s['frame']:16s} {s['candidates']:3d} candidates, {s['undecided']:3d} undecided, {s['extracted']:2d} extracted "
+              f"({STATE_TEXT[s['state']]})" + ("   WARM DETECTOR" if s["warm"] else "") for s in states]
+    if todo:
+        lines += [f"1. Open     {reduced_dir.resolve() / 'review' / 'index.html'}",
+                  '2. Mark every candidate, then press "Save decisions" on each page', f"3. Run      {_apply_command(reduced_dir)}"]
+    return lines
+
+
+def write_index(reduced_dir) -> Path:
+    """``review/index.html``: every frame of the folder with what is left to decide."""
+    reduced_dir = Path(reduced_dir)
+    rows = "".join(
+        f'<tr><td><a href="{html.escape(s["frame"])}_review.html">{html.escape(s["frame"])}</a></td><td>{html.escape(s["target"])}</td>'
+        f'<td>{s["undecided"]} of {s["candidates"]} undecided</td><td>{s["extracted"]}</td><td>{STATE_TEXT[s["state"]]}{"; warm detector" if s["warm"] else ""}</td></tr>'
+        for s in frame_states(reduced_dir))
+    page = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Review</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><style>{CSS}</style></head><body><header>
+<h1>Frames to review</h1><ol><li>Open each frame below and mark its candidates.</li><li>Press <b>Save decisions</b> on each page.</li>
+<li>Run: <code>{html.escape(_apply_command(reduced_dir))}</code></li></ol>
+<p>The numbers show the state after the last run, not marks that were not applied yet.</p></header><main>
+<table><tr><th>Frame</th><th>Target (from the header)</th><th>To decide</th><th>Extracted</th><th>State</th></tr>{rows}</table>
+</main></body></html>"""
+    out = reduced_dir / "review" / "index.html"
     out.write_text(page, encoding="utf-8")
     return out

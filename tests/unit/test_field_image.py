@@ -119,3 +119,28 @@ def test_field_centre_prefers_the_settings():
     assert field_centre({"ra": 1.0, "dec": -2.0}, HEADER) == (1.0, -2.0)
     assert field_centre({}, HEADER) == pytest.approx((RA, DEC))
     assert field_centre({}, {}) == (None, None)
+
+
+def test_northern_survey_images_have_three_bands(tmp_path):
+    from src.quality.field_image import load_legacy
+    header = fits.Header(dict(BANDS="grz"))
+    fits.writeto(tmp_path / "n.fits", np.ones((3, 20, 20), "f4"), header)
+    assert load_legacy(tmp_path / "n.fits", RA, DEC).bands == ["g", "r", "z"]      # 'griz' was asked for
+    fits.writeto(tmp_path / "x.fits", np.ones((3, 20, 20), "f4"))
+    with pytest.raises(ValueError, match="planes"):
+        load_legacy(tmp_path / "x.fits", RA, DEC)
+
+
+def test_slit_is_matched_when_nothing_was_extracted(night, tmp_path):
+    """The review page must show the sky exactly when the observer has to look for the object."""
+    root, profile, _ = night
+    rows, grid = 4096, np.arange(2048)
+    sky = np.where((grid >= COLS[0] - 15) & (grid <= COLS[-1] + 15), 100.0, 0.0)
+    frame = np.array([np.interp(grid - 17 * (r / (rows - 1) - 0.5), COLS, profile, left=0, right=0) for r in range(rows)])
+    (tmp_path / "reduced_2d").mkdir()
+    fits.HDUList([fits.PrimaryHDU(), fits.ImageHDU(frame.astype("f4"), name="SKYSUB"),
+                  fits.ImageHDU(np.zeros(frame.shape, "u1"), name="MASK"),
+                  fits.ImageHDU(np.tile(sky, (rows, 1)).astype("f4"), name="SKY")]).writeto(tmp_path / "reduced_2d" / "science.0001_skysub.fits")
+    field = load_field_image({"image_source": "file", "image_path": str(root / "cube.fits")}, HEADER, tmp_path)
+    solution = si.match_frame(tmp_path, "science.0001", field)
+    assert solution.secure and abs(solution.pa - PA) < 1

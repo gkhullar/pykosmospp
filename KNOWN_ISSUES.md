@@ -1,14 +1,14 @@
 # Known Issues — pyKOSMOS++
 
-**Last updated**: 2026-12-30 · **Constitution**: v1.2.1 · **Branch state**: 002-faint-trace-detection implemented (Phases 0–6 + pipeline wiring)
+**Last updated**: 2026-12-31 · **Constitution**: v1.2.1 · **State**: 004 implemented; held-out nights not yet searched
 
 ## Test status (honest, no skips)
 
 | | Count |
 |---|---|
-| Tests | 238 |
-| Passed | 198 |
-| Failed | 34 |
+| Tests | 294 |
+| Passed | 253 |
+| Failed | 35 (one of them at random) |
 | Errors | 6 |
 | **Skipped** | **0** (constitution VII; enforced by `tests/conftest.py`) |
 
@@ -53,11 +53,20 @@ Owner: user + next session. Target tasks are in `specs/001-galaxy-spec-pipeline/
 | Sky-line residuals | Spectra are noisier on sky lines than pyKOSMOS with wide local sky windows (1.2–1.7×; 003 report §4). Local sky at the object should be tried (003/T019). |
 | Errors | 1.3–1.4× too small between sky lines on real frames (same report). |
 | False candidates | 12–13 per frame beyond the extracted objects. By design; decide on the review page. |
-| Joint search tuned and tested on the same two frames | Repeat on another night (003/T018). |
+| Joint search tuned and tested on the same two frames | Held-out nights are fixed (`specs/004-candidate-evidence/nights.md`), search pending. |
 | Human truth | Marked for both frames (003/T017, `tests/fixtures/truth/`). It covers listed candidates only. |
-| Only one set-up is tested | Red disperser, 2.0-low slit, 1×1 binning. The pipeline does not check the header, so another set-up could give wrong wavelengths without an error (004/T004). |
+| Only one set-up is tested | Red disperser, 2.0-low slit, 1×1 binning. Others stop with a message (004/T004); support is planned as feature 005. |
 | CONFIRMED depends on what else is in the slit | With six sources of S/N_opt 60–250 injected, the five real objects keep CONFIRMED in 26 of 60 cases, against 10 of 10 without. They stay listed, so check the review page (004). |
 | Defective columns 515, 560, 626, 698, 722, 736 | Give strong negative peaks beside false candidates. Flat-field correction there not checked (003/T020). |
+
+## Feature 004 — open items and caveats
+
+| Item | Status |
+|---|---|
+| Warm detector | At CCDTEMP near 190 K (2025-08-19; also the calibrations of 2025-06 and 2025-07) the dark signal is 2100–2600 ADU in 900 s, against about 115 ADU in 1800 s at 165 K. Its fixed pattern hides faint sources. The frame is marked `WARMDET`; dark frames of the same length are needed to recover it. |
+| `defective_column` on real sources | One real source in the tuning night sits on a 3.5% defect and carries the flag. The flag never removes a candidate. |
+| Bright stars | Found: 96% of simulated saturated stars, 0 of 1920 normal stars and galaxies. Weakest case: long bleed trails in poor seeing (FWHM 1.7″), 86%. Trails longer than 30″ or stars within 16″ of the image edge can be missed. |
+| Crowded slit, scattered starlight | Broad light beside a bright star can still be extracted (750/757 on 2025-02-01). It carries `bright_star`; mark it not real. |
 
 ## Feature 002 — open items and caveats
 
@@ -66,7 +75,7 @@ Owner: user + next session. Target tasks are in `specs/001-galaxy-spec-pipeline/
 | **Real single-frame sensitivity limited by systematics** | On real `science.0025` the off-source scatter of the continuum collapse is 16–37× the noise model; a per-column slit-illumination term brings it to ~6.7×, and z is renormalised by that scale. Real single-frame detection limits are ~5–7× worse than synthetic until an illumination (twilight/sky) flat is part of 001 calibration. A−B differencing reduces the excess to ~2× (research 002 §11 F12–F13). |
 | Straight traces in single frames | The per-column illumination term (`skysub.illum_columns`) absorbs continuum sources drifting < ~3 px end to end (partly up to ~6 px at S/N_opt 8). Since 2026-12-30 they are reported (`straight_candidates`, log warning) instead of lost, but not confirmed or extracted: one frame cannot separate them from column structure. A twilight/sky flat would remove the need for the term. |
 | Human ground truth (002/T012) | **User action.** Needed to judge the 8 extra continuum detections on `science.0025` and to enable real-frame truth tests (T052). Provisional exclusion zone 880–980 is used meanwhile. |
-| A/B reference dataset (Q-OPEN-3) | `science.0025/0028` share one pointing (not dithered). Real A/B tests use them only as a null pair. Please provide a dithered dataset. |
+| A/B reference dataset (Q-OPEN-3) | Found: on 2025-02-01 `science.0012/0031` are offset by 44 columns (11.4″) from `science.0025/0028`, as logged. A−B subtraction has not been tried on them. |
 | Dither from data alone | Off by default (`ab.measure_without_prior: false`): dither must come from config or headers (spurious offsets on the real null pair). Header→pixel conversion of `ARCOFFX/Y` is not implemented yet; pass `dither_offset_px` or `header_dither_px`. |
 | Benchmark D4 (002/T040) | Not run. Fast tier already shows pypeit mode at 0% for drifting traces at S/N 8 (bank 100%). Run `kosmos-reduce injection-test --grid full --detection-mode both` and record the outcome in research §3. |
 | QA plot (T031), decisions log (T037), CLI `find-objects` (T041), runtime check (T038), viewer (US5) | Not implemented, except the viewer, which is the review page of feature 003. Full-frame runtime measured ad hoc: ~40–60 s single, ~65–80 s A/B (SC-007 target 60 s). |

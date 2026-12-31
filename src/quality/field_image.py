@@ -172,7 +172,12 @@ def load_images(paths, *, ra: Optional[float] = None, dec: Optional[float] = Non
 
 def load_legacy(path, ra: float, dec: float, bands: str = "griz") -> FieldImage:
     """Cube written by ``fetch_legacy_cutout`` (nanomaggies, already on the common grid)."""
-    cube = np.nan_to_num(fits.getdata(path).astype(float))
+    with fits.open(path) as hdus:
+        cube, listed = np.nan_to_num(hdus[0].data.astype(float)), str(hdus[0].header.get("BANDS", "")).strip()
+    if listed:                                   # the northern surveys have no i band, whatever was asked for
+        bands = listed
+    if len(bands) != len(cube):
+        raise ValueError(f"The survey image has {len(cube)} planes, but bands '{bands}'")
     return FieldImage(cube, list(bands), float(ra), float(dec), LEGACY_SOFTENING, [22.5] * len(bands), "Legacy Surveys")
 
 

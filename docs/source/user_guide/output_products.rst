@@ -18,6 +18,7 @@ Output Products
     │   ├── science.0001_skysub.fits
     │   └── science.0001_candidates.ecsv
     ├── review/
+    │   ├── index.html                         start here
     │   ├── science.0001_review.html           open in a browser
     │   ├── science.0001_candidates.ecsv       list shown on the page
     │   └── science.0001_decisions.csv         your decisions
@@ -115,7 +116,11 @@ significance ``z``, detection channel and position ``x_mid``.
 
 ``review/<frame>_candidates.ecsv`` is the list to review: the positive continuum traces of both searches. ``z_loop`` and
 ``z_joint`` are the significances in the main and the joint search. ``n_negative`` is the number of negative peaks in the
-same frame that are at least as strong. ``track`` holds the Legendre coefficients of the trace.
+same frame that are at least as strong. ``track`` holds the Legendre coefficients of the trace. ``flags`` lists the warnings and
+``not_checked`` the checks that were impossible, for example the star check without an image. Warnings never remove a candidate.
+
+Two header keywords describe the frame: ``REVSTAT`` (``none``, ``partial`` or ``complete`` review) and ``WARMDET`` (true if a warm
+detector hides faint sources).
 
 Figures
 =======

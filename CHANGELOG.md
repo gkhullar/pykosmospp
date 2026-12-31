@@ -9,8 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Everything from 2026-12-30 on, starting with feature 004 and tests on many nights.
 
-### Specified, not implemented
-- 004 candidate evidence (spec approved, plan written: `specs/004-candidate-evidence/`): clear review steps, warnings for defective columns and bright stars, "same as another object"
+### Added (feature 004)
+- `kosmos-reduce apply`: reduce again with the decisions saved on the review pages
+- `review/index.html` with what is left to decide per frame; every run ends with the next steps
+- Review page: "same as another object", warnings for defective columns, shared light and bright stars, `--blind`
+- Bright stars are found in the field image by their saturated core (`src/quality/bright_stars.py`)
+- `kosmos-reduce inventory`: set-up and exposures of a night from the headers, `--sort` prepares the input folders
+- Warning and `WARMDET` keyword for frames taken with a warm detector; the measured noise is then used
+- `REVSTAT` keyword: whether the candidates of a frame were reviewed
+- `scripts/dither_check.py`: test candidates by their motion between two telescope positions
+
+### Changed
+- The master bias uses every bias of the night: each is levelled on its overscan, exposed ones are rejected
+- A set-up without tested support stops with a message
+- Frame type comes from lamps and header before the file name; headers with invalid WCS cards are read
 
 ## [0.3.0] - in development
 

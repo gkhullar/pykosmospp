@@ -71,6 +71,18 @@ Copy the whole of ``config/kosmos_defaults.yaml``, edit it, and pass it with ``-
    * - ``review.enabled``
      - true
      - Write a review page for every frame (:ref:`review`)
+   * - ``review.blind``
+     - false
+     - Hide significances and warnings on the page
+   * - ``evidence.defect_depth``
+     - 0.03
+     - Warn about a column this much below its surroundings in the flat
+   * - ``evidence.overlap_share``
+     - 0.3
+     - Warn if a track shares its light with a stronger one over this part of the frame
+   * - ``evidence.star_radius``
+     - 11
+     - Warn within this distance (arcsec) of a saturated star in the image
    * - ``identify.image_source``
      - none
      - ``none``, ``legacy``, ``file`` or ``directory`` (:ref:`image_sources`)

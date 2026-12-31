@@ -12,7 +12,7 @@ import sys
 project = 'pyKOSMOS++'
 copyright = '2025-2026, Gourav Khullar'
 author = 'Gourav Khullar'
-release = '0.3.0.dev0'
+release = '0.4.0.dev0'
 version = '0.3.0'
 
 # -- General configuration ---------------------------------------------------

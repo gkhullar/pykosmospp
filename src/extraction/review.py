@@ -3,7 +3,7 @@
 import csv
 import logging
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 from astropy.table import Table
@@ -14,7 +14,7 @@ from .tracefit import _legendre_fit
 
 logger = logging.getLogger(__name__)
 
-DECISIONS = ("real", "not_real", "unsure")
+DECISIONS = ("real", "not_real", "same", "unsure")     # same: the light of another candidate
 MATCH_TOLERANCE = 6.0      # px; candidates, traces and decisions closer than this are the same object
 
 
@@ -66,16 +66,18 @@ def build_candidates(fo, joint: Optional[JointResult], n_rows: int) -> List[dict
 
 def candidate_table(rows: List[dict]) -> Table:
     """Review table; the track is stored as Legendre coefficients over the whole frame."""
-    names = ("column", "found_by", "status", "z_loop", "z_joint", "n_negative", "fwhm", "extracted", "decision", "note", "flags",
-             "track")
+    numbers = ("same_as", "defect_col", "defect_depth", "overlap_with", "overlap_share")
+    names = ("column", "found_by", "status", "z_loop", "z_joint", "n_negative", "fwhm", "extracted", "decision", "note",
+             *numbers, "flags", "not_checked", "track")
+    rows = [dict(dict.fromkeys(numbers, np.nan), **dict(dict(not_checked=[]), **r)) for r in rows]
     out = {k: [] for k in names}
     for r in rows:
         n = r["track"].size
         coeffs = _legendre_fit(np.arange(n)[::16].astype(float), r["track"][::16], None, 5, (0.0, n - 1.0))
         for k in names:
-            out[k].append(coeffs if k == "track" else ",".join(r["flags"]) if k == "flags" else r[k])
+            out[k].append(coeffs if k == "track" else ",".join(r[k]) if k in ("flags", "not_checked") else r[k])
     t = Table(out, names=names) if rows else Table(names=names[:-1], dtype=[float, "U5", "U9", float, float, int, float, bool,
-                                                                           "U8", "U80", "U80"])
+                                                                           "U8", "U80", *[float] * len(numbers), "U80", "U80"])
     for k in ("column", "z_loop", "z_joint", "fwhm"):
         t[k].info.format = ".1f"
     return t
@@ -104,16 +106,21 @@ def read_decisions(path) -> List[dict]:
             if d not in DECISIONS:
                 raise ValueError(f"{path}: decision '{r['decision']}' is not one of {', '.join(DECISIONS)}")
             out.append(dict(column=float(r["column"]), decision=d, note=(r.get("note") or "").strip()))
+            if d == "same":
+                if not (r.get("same_as") or "").strip():
+                    raise ValueError(f"{path}: 'same' at column {r['column']} needs the other object's column in 'same_as'")
+                out[-1]["same_as"] = float(r["same_as"])
     return out
 
 
-def write_decisions(path, decisions: List[dict]) -> None:
+def write_decisions(path, decisions: List[dict], date_obs: str = "") -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, ["column", "decision", "note"])
+        w = csv.DictWriter(fh, ["column", "decision", "same_as", "note", "date_obs"], restval="", extrasaction="ignore")
         w.writeheader()
-        w.writerows(sorted(decisions, key=lambda d: d["column"]))
+        for d in sorted(decisions, key=lambda d: d["column"]):
+            w.writerow(dict(d, same_as="" if d.get("same_as") is None else d["same_as"], date_obs=date_obs))
 
 
 def merge_decisions(old: List[dict], new: List[dict]) -> List[dict]:
@@ -127,10 +134,74 @@ def apply_decisions(rows: List[dict], decisions: List[dict]) -> List[dict]:
     for d in decisions:
         near = [r for r in rows if abs(r["column"] - d["column"]) <= MATCH_TOLERANCE]
         if near:
-            min(near, key=lambda r: abs(r["column"] - d["column"])).update(decision=d["decision"], note=d["note"])
+            min(near, key=lambda r: abs(r["column"] - d["column"])).update(
+                decision=d["decision"], note=d["note"], same_as=np.nan if d.get("same_as") is None else d["same_as"])
         else:
             unmatched.append(d)
     return unmatched
+
+
+def check_same(rows: List[dict]) -> None:
+    """Raise ValueError unless every 'same' points to another candidate that is not itself rejected."""
+    for r in rows:
+        if r["decision"] != "same":
+            continue
+        near = [q for q in rows if abs(q["column"] - r["same_as"]) <= MATCH_TOLERANCE]
+        target = min(near, key=lambda q: abs(q["column"] - r["same_as"])) if near else None
+        what = ("no candidate" if target is None else "itself" if target is r else
+                f"a candidate marked '{target['decision']}'" if target["decision"] in ("not_real", "same") else None)
+        if what:
+            raise ValueError(f"Column {r['column']:.0f} is marked 'same' as {r['same_as']:.0f}, which is {what}")
+
+
+def review_state(rows: List[dict]) -> str:
+    """none, partial or complete. A frame without candidates needs no review."""
+    done = sum(bool(r["decision"]) for r in rows)
+    return "complete" if done == len(rows) else "partial" if done else "none"
+
+
+def _date_of(path: Path) -> Optional[str]:
+    """``date_obs`` of a decisions file, '' if it has none, None if this is not a decisions file."""
+    try:
+        with open(path, newline="", encoding="utf-8-sig") as fh:
+            reader = csv.DictReader(fh)
+            if not {"column", "decision"} <= set(reader.fieldnames or ()):
+                return None
+            return next(((r.get("date_obs") or "").strip() for r in reader), "")
+    except (OSError, UnicodeDecodeError, csv.Error):
+        return None
+
+
+def collect_decision_files(sources, frames: Dict[str, str]) -> Tuple[Dict[str, List[dict]], List[str]]:
+    """Decisions per frame from files and folders, and the files that were ignored with the reason.
+
+    ``frames`` : frame name -> DATE-OBS. In a folder only files whose observing time fits are used, because frame numbers
+    repeat on other nights; the newest of several copies wins. A file that is named directly may lack the time (v0.3).
+    """
+    found, ignored = {}, []
+    for source in (Path(s).expanduser() for s in sources):
+        if not source.exists():
+            raise FileNotFoundError(f"{source} does not exist")
+        named = source.is_file()
+        for path in [source] if named else sorted(source.glob("*_decisions*.csv")):
+            frame = next((f for f in sorted(frames, key=len, reverse=True) if path.name.startswith(f + "_")), None)
+            when = _date_of(path)
+            reason = ("not a decisions file" if when is None else "no frame of this folder" if frame is None else
+                      "from another exposure" if when and when != frames[frame] else
+                      "has no observing time; name it directly to use it" if not when and not named else "")
+            if reason and named:
+                raise ValueError(f"{path}: {reason}")
+            if reason:
+                ignored.append(f"{path.name}: {reason}")
+                continue
+            age = path.stat().st_mtime
+            if frame in found and found[frame][0] >= age:
+                ignored.append(f"{path.name}: a newer copy exists")
+                continue
+            if frame in found:
+                ignored.append(f"{found[frame][1].name}: a newer copy exists")
+            found[frame] = (age, path)
+    return {f: read_decisions(p) for f, (_, p) in found.items()}, ignored
 
 
 def traces_to_extract(default: List[Trace], rows: List[dict]) -> List[Trace]:
@@ -144,7 +215,7 @@ def traces_to_extract(default: List[Trace], rows: List[dict]) -> List[Trace]:
         r = row_of(t)
         if r is not None:
             used.append(id(r))
-            if r["decision"] == "not_real":
+            if r["decision"] in ("not_real", "same"):
                 continue
             r["extracted"] = True
         kept.append(t)

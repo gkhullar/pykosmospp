@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional, Dict, List, Sequence
 import logging
+import os
 
 import numpy as np
 from astropy.io import fits
@@ -16,18 +17,21 @@ from astropy.nddata import CCDData
 
 from . import __version__
 from .calibration.cosmic import detect_cosmic_rays
-from .calibration.detector import build_flat_response, calibrate_frame, subtract_bias
+from .calibration.detector import build_flat_response, calibrate_frame, combine_bias, dark_noise, subtract_bias
 from .extraction.findobj_loop import find_objects_single
 from .extraction.findobj_types import FindObjConfig
 from .extraction.object_spectra import ObjectSpectrum, extract_object, select_traces
-from .extraction.review import (apply_decisions, build_candidates, candidate_table, decisions_path, read_decisions,
-                                run_joint_search, traces_to_extract)
+from .extraction.evidence import add_evidence, flat_defects
+from .extraction.review import (apply_decisions, build_candidates, candidate_table, check_same, decisions_path, read_decisions,
+                                review_state, run_joint_search, traces_to_extract)
 from .io.config import load_config
+from .io.inventory import check_setup, read_header
 from .io.organize import discover_fits_files
 from .wavelength.tilt import fit_tilt_model
 
 
 logger = logging.getLogger(__name__)
+WARM_NOISE = 2.0      # noise outside the slit, relative to photon and read noise, above which a frame is called warm
 
 
 class CriticalPipelineError(Exception):
@@ -58,6 +62,7 @@ class FrameResult:
     spectra: List[ObjectSpectrum] = field(default_factory=list)
     files: List[Path] = field(default_factory=list)
     findobj: object = None
+    detector: Dict = field(default_factory=dict)           # state of the detector, for the headers
     joint: object = None
     candidates: List[dict] = field(default_factory=list)   # union of both searches, for review
 
@@ -144,16 +149,31 @@ class PipelineRunner:
             raise CriticalPipelineError(f"No science frame matches {sorted(self.science)}")
         logger.info("Input: " + ", ".join(f"{len(v)} {k}" for k, v in files.items()))
 
+        try:
+            check_setup(read_header(p) for k in ('flat', 'arc') for p in files[k])
+            check_setup(read_header(p) for p in science)
+        except ValueError as exc:
+            raise CriticalPipelineError(str(exc)) from exc
+
         det = self.config['detector']
-        bias = np.median([fits.getdata(p).astype(float) for p in files['bias']], axis=0)
+        bias, used = combine_bias([fits.getdata(p) for p in files['bias']], [read_header(p) for p in files['bias']])
+        logger.info(f"Master bias from {used.sum()} of {used.size} frames")
+        if not used.all():
+            logger.warning("Bias frames with lamp light left out: "
+                           + ", ".join(p.name for p, ok in zip(files['bias'], used) if not ok))
         flats = [self._bias_subtracted(p, bias) for p in files['flat']]
         flat = build_flat_response(flats, saturation=det['flat_saturate'])
-        fits.writeto(self.output_dir / 'calibrations' / 'master_bias.fits', bias.astype('f4'), overwrite=True)
-        fits.writeto(self.output_dir / 'calibrations' / 'flat_response.fits', flat.response.astype('f4'), overwrite=True)
+        for calib, values in (('master_bias', bias), ('flat_response', flat.response)):
+            target = self.output_dir / 'calibrations' / f'{calib}.fits'      # moved into place whole: runs may share the folder
+            part = target.with_name(f'{calib}_{os.getpid()}.part')
+            fits.writeto(part, values.astype('f4'), overwrite=True)
+            os.replace(part, target)
         frac = flat.saturated[:, flat.geometry.col_min:flat.geometry.col_max + 1].mean()
         logger.info(f"Slit columns {flat.geometry.col_min}-{flat.geometry.col_max}; "
                     f"{100 * frac:.0f}% of the flat is saturated")
         arcs = [(self._mid_exposure(p), p) for p in files['arc']]
+        ev = self.config.get('evidence') or {}
+        self._defects = flat_defects(flat.response, flat.saturated, flat.geometry, depth=ev['defect_depth']) if ev.get('enabled') else None
         self._write_provenance(files, science)
         return [self._reduce_frame(p, bias, flat, arcs) for p in science]
 
@@ -171,6 +191,7 @@ class PipelineRunner:
                 continue
         used = {k: [str(p) for p in v] for k, v in files.items() if k != 'science'}
         used['science'] = [str(p) for p in science]
+        used['input_dir'] = str(self.input_dir.resolve())
         stamp = datetime.now(timezone.utc)
         path = self.output_dir / f"provenance_{stamp:%Y%m%dT%H%M%S%f}.yaml"       # parallel runs share the directory
         path.write_text(yaml.safe_dump(dict(date=stamp.isoformat(timespec='seconds'), versions=versions, files=used,
@@ -190,12 +211,19 @@ class PipelineRunner:
     def _reduce_frame(self, path: Path, bias, flat, arcs) -> FrameResult:
         name, det, ext = path.stem, self.config['detector'], self.config['extraction']
         logger.info(f"--- {name}")
+        level, measured, expected = dark_noise(self._bias_subtracted(path, bias), flat.geometry, gain=det['gain'],
+                                               readnoise=det['readnoise'])
+        readnoise, warm = det['readnoise'], measured > WARM_NOISE * expected
+        if warm:                                 # the fixed pattern of the dark signal acts as extra read noise
+            readnoise = float(np.sqrt(max(measured ** 2 - max(level, 0.0) * det['gain'], readnoise ** 2)))
+            logger.warning(f"{name}: WARM DETECTOR (CCDTEMP={read_header(path).get('CCDTEMP', 'unknown')} K). Noise outside the slit is "
+                           f"{measured:.0f} e-, expected {expected:.0f}. Faint sources are lost; dark frames of the same length are needed")
         frame = calibrate_frame(fits.getdata(path), bias, flat, fits.getheader(path), gain=det['gain'],
-                                readnoise=det['readnoise'], saturation=det['saturate'])
+                                readnoise=readnoise, saturation=det['saturate'])
         cr_cfg = self.config['calibration']['cosmic_rays']
         counts = CCDData(frame.data * frame.response + frame.pedestal, unit='electron')
         cr = detect_cosmic_rays(counts, sigma_clip=cr_cfg['sigma_clip'], contrast=cr_cfg['contrast'],
-                                max_iterations=cr_cfg['max_iterations'], gain=1.0, readnoise=det['readnoise'])
+                                max_iterations=cr_cfg['max_iterations'], gain=1.0, readnoise=readnoise)
         mask = cr | frame.mask
         logger.info(f"Cosmic rays: {100 * cr.mean():.1f}% of pixels")
 
@@ -211,11 +239,11 @@ class PipelineRunner:
             logger.warning(f"Tilt from sky lines failed ({exc}); using the arc")
             tilt = fit_tilt_model(arc, flat.geometry, source='arc')
         fo = find_objects_single(frame.data, frame.variance, mask, geometry=flat.geometry, tilt=tilt,
-                                 config=cfg, readnoise=det['readnoise'])
+                                 config=cfg, readnoise=readnoise)
         for c in fo.straight_candidates():
             logger.warning(f"{path.name}: possible straight trace at column {c.x_ref:.0f} (z={c.z:.1f}) was absorbed "
                            "by the sky model; see skysub.illum_columns in the documentation")
-        result = FrameResult(path, fo.status, findobj=fo)
+        result = FrameResult(path, fo.status, findobj=fo, detector=dict(DARKLVL=round(level, 1), NOISEOFF=round(measured, 1), WARMDET=bool(warm)))
         result.files.append(self.output_dir / 'reduced_2d' / f"{name}_candidates.ecsv")
         fo.to_table().write(result.files[-1], overwrite=True)
 
@@ -224,6 +252,16 @@ class PipelineRunner:
         rows = build_candidates(fo, joint, frame.data.shape[0])
         for d in apply_decisions(rows, read_decisions(decisions_path(self.output_dir, name))):
             logger.warning(f"{name}: the decision about column {d['column']:.0f} matches no candidate and is ignored")
+        try:
+            check_same(rows)
+        except ValueError as exc:
+            raise CriticalPipelineError(f"{name}: {exc}") from exc
+        if (self.config.get('evidence') or {}).get('enabled'):
+            add_evidence(rows, self._defects, self.config['evidence'])
+        for r in rows:
+            if r['decision'] == 'same' and not any(q['decision'] == 'real' or (q['trace'] is not None and q['status'] == 'CONFIRMED')
+                                                   for q in rows if abs(q['column'] - r['same_as']) <= 6):
+                logger.warning(f"{name}: column {r['column']:.0f} is the same as {r['same_as']:.0f}, which may not be extracted")
         result.joint, result.candidates = joint, rows
 
         traces = traces_to_extract(select_traces(fo.traces, fo.candidates, min_z=ext['min_z']), rows)
@@ -251,7 +289,7 @@ class PipelineRunner:
 
     def _remove_rejected(self, name: str, rows) -> None:
         """Delete spectra of an earlier reduction whose object was since judged not real."""
-        gone = [r['column'] for r in rows if r['decision'] == 'not_real']
+        gone = [r['column'] for r in rows if r['decision'] in ('not_real', 'same')]
         for f in (self.output_dir / 'spectra_1d').glob(f"{name}_x*.fits"):
             if any(abs(fits.getval(f, 'TRCX', ext=1) - c) <= 6 for c in gone):
                 logger.info(f"Removing {f.name}: judged not real")
@@ -259,9 +297,10 @@ class PipelineRunner:
 
     def _review(self, result: FrameResult) -> None:
         """Slit match (if an image is configured) and review page. Never stops the reduction."""
-        from .quality.review_page import review_frame
+        from .quality.review_page import review_frame, write_index
         try:
             result.files.append(review_frame(self.output_dir, result.path.stem, self.config))
+            write_index(self.output_dir)
         except (OSError, ValueError) as exc:
             logger.warning(f"{result.path.stem}: no review page ({exc})")
 
@@ -270,8 +309,10 @@ class PipelineRunner:
         from .quality.spectrum_plots import plot_2d, plot_arc_solution, plot_spectra, use_project_style
         name, head = result.path.stem, fits.getheader(result.path)
         prov = dict(OBJNAME=head.get('OBJNAME', ''), SRCFILE=result.path.name, ARCFILE=arc_path.name, PIPEVER=__version__,
+                    REVSTAT=review_state(result.candidates),
                     DATEOBS=head['DATE-OBS'], EXPTIME=head['EXPTIME'], AIRMASS=head.get('AIRMASS', 0.0),
                     GAIN=self.config['detector']['gain'], RDNOISE=self.config['detector']['readnoise'],
+                    **result.detector,
                     FIELDRA=str(head.get('RA', '')), FIELDDEC=str(head.get('DEC', '')))
         for obj in result.spectra:
             out = self.output_dir / 'spectra_1d' / f"{name}_x{obj.meta['TRCX']:04.0f}.fits"

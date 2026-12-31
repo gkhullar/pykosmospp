@@ -121,7 +121,16 @@ joint:
   mask_z: 25.0                # traces above this significance are masked during the search
   default_drift: 17.0         # px end to end; used when no bright trace gives the curve
 review:
-  enabled: true               # write review/<frame>_review.html
+  enabled: true               # write review/<frame>_review.html and review/index.html
+  blind: false                # hide significances and flags on the page, for marks that test the pipeline
+# Evidence shown beside each candidate (specs/004-candidate-evidence). It never removes one
+evidence:
+  enabled: true
+  defect_depth: 0.03          # dip of the flat response below its surroundings
+  defect_distance: 8.0        # px between track and defective column
+  defect_share: 0.5           # share of rows within that distance
+  star_radius: 11.0           # arcsec between candidate and a saturated star in the image
+  overlap_share: 0.3          # share of rows where two tracks are closer than their mean FWHM
 # Image used to show each candidate on the sky, and to match the slit to it
 identify:
   image_source: none          # none | legacy | file | directory

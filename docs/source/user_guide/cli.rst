@@ -70,7 +70,26 @@ Decide which candidates are real. See :ref:`review`.
     kosmos-reduce review reduced/ --frame science.0001 --decisions ~/Downloads/science.0001_decisions.csv
     kosmos-reduce review reduced/ --frame science.0001 --real 734 --not-real 1475
 
-It rewrites the review page and accepts the same image options. Decisions take effect when the frame is reduced again.
+It rewrites the review page and accepts the same image options. ``--blind`` hides significances and warnings.
+
+apply
+=====
+
+Reduce again with the decisions saved on the review pages. Frames without decisions are left alone.
+
+.. code-block:: bash
+
+    kosmos-reduce apply reduced/ --decisions ~/Downloads
+
+inventory
+=========
+
+List the KOSMOS frames below a folder by night and set-up, and say which set-ups are supported.
+
+.. code-block:: bash
+
+    kosmos-reduce inventory raw/ --table exposures.csv
+    kosmos-reduce inventory raw/ --sort sorted/      # links in biases/, flats/, arcs/ and science/, ready to reduce
 
 calibrate
 =========

@@ -31,6 +31,34 @@ def amplifier_sections(header) -> List[Tuple[slice, slice]]:
             for n in (1, 2) if f"DSEC1{n}" in header and f"BSEC1{n}" in header]
 
 
+def combine_bias(frames: Sequence[np.ndarray], headers: Sequence, *, max_light: float = 6.0,
+                 clip: float = 4.0) -> Tuple[np.ndarray, np.ndarray]:
+    """Master bias from all bias frames of a night. Returns (master, used).
+
+    The level drifts by tens of ADU during a night, so each frame is brought to a common level with its own overscan first.
+    Frames whose pixels lie more than ``max_light`` ADU above the overscan, compared with the darkest quarter of the frames,
+    contain lamp light and are left out. The rest are averaged, without values beyond ``clip`` sigma of the median.
+    """
+    stack = np.array([np.asarray(f, dtype=np.float32) for f in frames])
+    amps = [amplifier_sections(h) if h is not None else [] for h in headers]
+    used = np.ones(len(stack), bool)
+    if all(amps):
+        level = np.array([[np.median(f[:, over][:, 3:-2]) for _, over in a] for f, a in zip(stack, amps)])
+        light = np.array([[np.median(f[:, data]) for data, _ in a] for f, a in zip(stack, amps)]) - level
+        used = np.all(light - np.percentile(light, 25, axis=0) <= max_light, axis=1)
+        common = level[used].mean(axis=0)
+        for f, a, own in zip(stack, amps, level):
+            for (data, over), q, c in zip(a, own, common):
+                f[:, data] += c - q
+                f[:, over] += c - q
+        stack = stack[used]
+    middle = np.median(stack, axis=0)
+    sigma = 1.4826 * np.median(np.abs(stack - middle))
+    keep = np.abs(stack - middle) <= clip * max(float(sigma), 1e-6)
+    n = keep.sum(axis=0)
+    return np.where(n > 0, (stack * keep).sum(axis=0, dtype=float) / np.maximum(n, 1), middle), used
+
+
 def subtract_bias(raw: np.ndarray, master_bias: np.ndarray, header=None) -> np.ndarray:
     """Subtract master bias and the per-amplifier overscan drift; trim the overscan."""
     d = np.asarray(raw, dtype=float) - master_bias
@@ -38,6 +66,21 @@ def subtract_bias(raw: np.ndarray, master_bias: np.ndarray, header=None) -> np.n
     for data_cols, over_cols in amps:
         d[:, data_cols] -= np.median(d[:, over_cols][:, 3:-2])
     return d[:, :max(a.stop for a, _ in amps)] if amps else d
+
+
+def dark_noise(data: np.ndarray, geometry: SlitGeometry, *, gain: float, readnoise: float, gap: int = 75,
+               edge: int = 50) -> Tuple[float, float, float]:
+    """(level in ADU, measured noise, expected noise in e-) outside the slit of a bias-subtracted frame.
+
+    A warm detector has a strong dark signal whose fixed pattern is far above its photon noise.
+    """
+    sides = [data[:, a:b] for a, b in ((edge, geometry.col_min - gap), (geometry.col_max + gap, data.shape[1] - edge)) if b - a >= 50]
+    if not sides:
+        return 0.0, readnoise, readnoise
+    level = float(np.mean([np.median(s) for s in sides]))
+    steps = np.concatenate([np.diff(s[::2], axis=1).ravel() for s in sides])
+    measured = 1.4826 * float(np.median(np.abs(steps - np.median(steps)))) / np.sqrt(2) * gain
+    return level, measured, float(np.sqrt(max(level, 0.0) * gain + readnoise ** 2))
 
 
 def offslit_pedestal(data: np.ndarray, geometry: SlitGeometry, *, gap: int = 75,

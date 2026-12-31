@@ -57,7 +57,11 @@ This finds the object behind each trace on a Legacy Surveys image. Use ``--image
 6. Look for faint objects
 -------------------------
 
-Open ``reduced/review/science.0001_review.html``, mark which candidates are real, and reduce again (:ref:`review`).
+Every run ends with these steps (:ref:`review`):
+
+1. Open ``reduced/review/index.html`` and mark the candidates of each frame.
+2. Press *Save decisions* on each page.
+3. Run ``kosmos-reduce apply reduced/ --decisions ~/Downloads``.
 
 7. Use the spectrum
 -------------------
