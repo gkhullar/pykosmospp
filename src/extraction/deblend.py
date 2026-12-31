@@ -5,6 +5,7 @@ collects the neighbour's wings. Here every row is fitted at once with one profil
 object plus a constant, which is optimal extraction generalised to several objects.
 """
 
+import warnings
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
@@ -107,13 +108,15 @@ def extract_joint(residual: np.ndarray, variance: np.ndarray, mask: np.ndarray, 
 
 
 def coadd(wave: np.ndarray, spectra: Sequence[Tuple[np.ndarray, np.ndarray, np.ndarray]],
-          scale: bool = True, reject: float = 5.0) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+          scale: bool = True, reject: float = 5.0, weights: str = "variance") -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Inverse-variance mean of (wavelength, flux, error) spectra on ``wave``.
 
     With ``scale`` each spectrum is first multiplied to match the mean flux of the
     highest-S/N one (slit losses change between exposures). Pixels that disagree by more
     than ``reject`` sigma between two exposures keep only the lower value, which removes
-    cosmic rays missed in a single frame. Returns flux, error and the scale factors.
+    cosmic rays missed in a single frame; with three or more, pixels far above the median are dropped.
+    ``weights``: "variance" weighs every pixel by its own error, "constant" gives each spectrum one weight, which does not
+    follow the noise. Returns flux, error and the scale factors.
     """
     F, E = [], []
     for w, f, e in spectra:
@@ -137,6 +140,16 @@ def coadd(wave: np.ndarray, spectra: Sequence[Tuple[np.ndarray, np.ndarray, np.n
             bad = np.abs(F[0] - F[1]) > reject * np.hypot(E[0], E[1])
         hi = np.where(F[0] > F[1], 0, 1)
         F[hi[bad], np.flatnonzero(bad)] = np.nan
+    if len(spectra) > 2 and weights == "constant":
+        with np.errstate(invalid="ignore"), warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)          # wavelengths without data
+            F[F - np.nanmedian(F, axis=0) > reject * E] = np.nan
+    if weights == "constant":
+        W = np.where(np.isfinite(F) & np.isfinite(E), 1.0 / np.nanmedian(E, axis=1)[:, None] ** 2, 0.0)
+        tot = W.sum(axis=0)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            return (np.where(tot > 0, (W * np.nan_to_num(F)).sum(axis=0) / tot, np.nan),
+                    np.where(tot > 0, np.sqrt((W ** 2 * np.nan_to_num(E) ** 2).sum(axis=0)) / tot, np.nan), s)
     W = np.where(np.isfinite(F) & np.isfinite(E), 1.0 / E ** 2, 0.0)
     tot = W.sum(axis=0)
     with np.errstate(divide="ignore", invalid="ignore"):

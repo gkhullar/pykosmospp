@@ -4,6 +4,20 @@
 What Is New
 ===========
 
+Version 0.6.0 (in preparation)
+==============================
+
+**New**
+
+* ``kosmos-reduce stack``: repeated exposures are aligned, searched and reviewed together, and marked objects are extracted from every frame
+  into one spectrum (:ref:`stacking`)
+
+**Corrected**
+
+* The flux of faint objects scattered more than their errors, because the sky under an object was interpolated from two single columns. It
+  now uses up to 15 columns on each side
+* The sky level beside an object was a median, which lies slightly below the mean of the counts. Faint spectra were a little too bright
+
 Version 0.5.0 (in preparation)
 ==============================
 

@@ -281,9 +281,14 @@ def find_objects(inp: FindObjectsInput) -> FindObjectsResult:
                   superblock_rows=sk["superblock_rows"], max_mask_frac=sk["max_mask_frac"],
                   illum_columns=(mode == "single") if sk.get("illum_columns") is None else bool(sk["illum_columns"]))
     th = _thresholds(cfg, mode)
+    known = np.zeros(data.shape, bool)
+    for track, fwhm in inp.known:
+        known |= np.abs(np.arange(n_cols)[None, :] - np.asarray(track, float)[:, None]) <= max(1.5 * fwhm, geom.px(sk["min_mask_halfwidth"]))
+    if len(inp.known):
+        log.append(f"S0: {len(inp.known)} known objects kept out of the sky fits")
 
     # S1 preliminary sky (no object mask)
-    sky = fit_global_sky(data, var, mask, geom, inp.tilt, t_image=t_image, pass_index=0, **sky_kw)
+    sky = fit_global_sky(data, var, mask | known, geom, inp.tilt, t_image=t_image, pass_index=0, **sky_kw)
     log.append(f"S1: preliminary sky (pass 0), flags={sky.params.get('flags')}")
     passes, history, zprofiles = [], [], {}
     prev_sig = None
@@ -314,7 +319,7 @@ def find_objects(inp: FindObjectsInput) -> FindObjectsResult:
                            min_halfwidth=sk["min_mask_halfwidth"])
         masked_ids = {c.cand_id for c in sig}
         masked_sig = sig
-        sky = fit_global_sky(data, var, mask | mobj, geom, inp.tilt, t_image=t_image, pass_index=p + 1, **sky_kw)
+        sky = fit_global_sky(data, var, mask | mobj | known, geom, inp.tilt, t_image=t_image, pass_index=p + 1, **sky_kw)
         log.append(f"S3/S4: masked {int(mobj.sum())} px for {len(sig)} objects; sky pass {p + 1}")
         prev_sig = sig
 
@@ -428,11 +433,12 @@ def find_objects(inp: FindObjectsInput) -> FindObjectsResult:
 
 
 def find_objects_single(data, variance, mask=None, *, geometry=None, tilt=None, config=None,
-                        reference_trace=None, readnoise=3.7) -> FindObjectsResult:
-    """Convenience wrapper for single-frame object finding."""
+                        reference_trace=None, readnoise=3.7, known=()) -> FindObjectsResult:
+    """Convenience wrapper for single-frame object finding. ``known``: (column at every row, FWHM) of objects that are certain from
+    elsewhere, e.g. marked on a stack; they are kept out of every sky fit."""
     return find_objects(FindObjectsInput(data=data, variance=variance, mask=mask, geometry=geometry,
                                          mode="single", tilt=tilt, reference_trace=reference_trace,
-                                         readnoise=readnoise, config=config))
+                                         readnoise=readnoise, config=config, known=known))
 
 
 def find_objects_ab(data_a, var_a, data_b, var_b, mask_a=None, mask_b=None, *, geometry=None, tilt=None,

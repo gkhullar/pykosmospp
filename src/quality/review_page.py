@@ -32,19 +32,20 @@ FLAG_TEXT = {
     "straight_trace": "Parallel to the detector columns, like the column pattern.",
     "in_image": "The image shows an object here.",
     "blended": "Blended with a brighter neighbour: fitted together with it, and extracted together if marked real.",
-    "amplifier_joint": "Beside the joint between the two amplifiers (column 1024): bumps can appear here without light from the sky.",
+    "amplifier_joint": "Beside the joint between the two amplifiers (the middle columns): bumps can appear here without light from the sky.",
     "near_bright_or_edge": "Close to a bright object or the end of the slit: may be left-over light.",
 }
 NOT_CHECKED = {"defect": "Defective columns: not checked, too much of the flat is saturated.",
                "star": "Bright stars: not checked, there is no image or no secure slit match."}
-FOUND_TEXT = dict(loop="main search only", joint="joint search only", both="both searches", image="the image only (no separate peak in the spectrum)", click="your click on the image")
+FOUND_TEXT = dict(loop="main search only", joint="joint search only", both="both searches", image="the image only (no separate peak in the spectrum)", click="your click on the image",
+                  frames="a single frame, where it was extracted", stack="a stack")
 
 CSS = """body{font:16px/1.45 system-ui,sans-serif;margin:0;color:#191919;background:#f5f5f5}
 header,main{max-width:1180px;margin:auto;padding:16px}header p{max-width:75ch}img{max-width:100%}
 .card{background:#fff;border:1px solid #ddd;border-left:6px solid #bbb;border-radius:6px;padding:12px 16px;margin:14px 0}
 .card.real{border-left-color:#0a7d1a}.card.not_real{border-left-color:#c62f30}.card.same{border-left-color:#5b6bbf}.card.unsure{border-left-color:#c98500}
 .card h2{font-size:18px;margin:0 0 4px}.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-.strip{flex:1 1 560px;min-width:0}.thumb{flex:0 0 230px;width:230px}.facts{margin:2px 0;color:#444}
+.strip{flex:1 1 560px;min-width:0}.strips{flex:1 1 560px;min-width:0;display:grid;grid-template-columns:1fr 1fr;gap:4px 14px}.wide{grid-column:1/-1}figure{margin:0 0 10px}figcaption{margin:2px 0}.thumb{flex:0 0 230px;width:230px}.facts{margin:2px 0;color:#444}
 .flag{color:#8a4b00;margin:2px 0}label{margin-right:16px;white-space:nowrap}
 input[type=text]{width:min(420px,90%);font:inherit;padding:3px 6px}
 #bar{position:sticky;bottom:0;background:#fff;border-top:1px solid #ccc;padding:10px 16px;text-align:center}
@@ -89,7 +90,8 @@ def straighten(skysub, mask, track, half: int = HALF, bin_rows: int = BIN) -> np
     return np.array([np.interp(m + offsets, np.arange(lo, hi), r, left=0, right=0) for m, r in zip(mid, rows)]).T
 
 
-def _strip(skysub, mask, track, binning=(1, 1)) -> str:
+def _strip(skysub, mask, track, binning=(1, 1), copies=(), colour="C1") -> str:
+    """``copies``: offsets at which dark copies of sources are expected (A-B stacks)."""
     import matplotlib.pyplot as plt
     half, aperture = binned(HALF, binning[0]), 10 / binning[0]
     im = straighten(skysub, mask, track, half, binned(BIN, binning[1]))
@@ -99,12 +101,16 @@ def _strip(skysub, mask, track, binning=(1, 1)) -> str:
     a.imshow(im[:, ::-1], origin="lower", aspect="auto", cmap="gray_r", vmin=-2.5 * s, vmax=6 * s,
              extent=[track.size, 0, -half - 0.5, half + 0.5], interpolation="nearest")
     for y in (-aperture, aperture):
-        a.axhline(y, color="C1", lw=1.5, ls="--")
+        a.axhline(y, color=colour, lw=1.5, ls="--")
+    for y in (y for y in copies if abs(y) <= half):
+        a.axhline(y, color="C0", lw=2, ls=":")
+        b.axhline(y, color="C0", lw=2, ls=":")
+    a.set_ylim(-half - 0.5, half + 0.5)
     a.set_xlabel(r"Detector row (red to the right)")
     a.set_ylabel(r"Offset (px)")
     b.plot(np.mean(im, axis=1), np.arange(-half, half + 1), "k-")
     b.axvline(0, color="0.6", lw=1)
-    b.axhline(0, color="C1", lw=1.5, ls="--")
+    b.axhline(0, color=colour, lw=1.5, ls="--")
     b.set_xticks([])
     b.set_xlabel(r"Mean")
     b.set_ylim(-half, half)
@@ -209,11 +215,11 @@ def _number(v) -> str:
     return f"{v:.1f}" if np.isfinite(v) else "&ndash;"
 
 
-def _evidence(row) -> str:
+def _evidence(row, stacked: bool = False) -> str:
     """Flags in plain words with their numbers."""
     flags, out = set(str(row["flags"]).split(",")), []
     if "defective_column" in flags:
-        out.append(f"Runs along detector column {row['defect_col']:.0f}, where the flat is {100 * row['defect_depth']:.0f}% low: "
+        out.append(f"Runs along {'a defective detector column, here at' if stacked else 'detector column'} {row['defect_col']:.0f}, where the flat is {100 * row['defect_depth']:.0f}% low: "
                    "may be a detector defect.")
     if "shares_light" in flags:
         out.append(f"Overlaps the stronger candidate at column {row['overlap_with']:.0f} over {100 * row['overlap_share']:.0f}% of "
@@ -237,7 +243,7 @@ def _order(row):
     return (bool(row["extracted"]), not np.isfinite(zj), -zj if np.isfinite(zj) else -zl if np.isfinite(zl) else -np.nan_to_num(zi))
 
 
-def _card(i, row, strip, thumb, objects, bands, mask_z, columns, blind, tolerance=MATCH_TOLERANCE) -> str:
+def _card(i, row, strip, thumb, objects, bands, mask_z, columns, blind, tolerance=MATCH_TOLERANCE, stacked=False) -> str:
     column = float(row["column"])
     found = FOUND_TEXT[str(row["found_by"])]
     if str(row["found_by"]) == "loop" and row["z_loop"] >= mask_z:
@@ -256,7 +262,14 @@ def _card(i, row, strip, thumb, objects, bands, mask_z, columns, blind, toleranc
         if np.isfinite(objects["ra"][i]):
             facts.append(f"RA {objects['ra'][i]:.5f}, Dec {objects['dec'][i]:+.5f}")
         facts += [f"{html.escape(b)} = {objects[b][i]:.1f}" for b in bands if np.isfinite(objects[b][i])]
-    flags = "" if blind else _evidence(row)
+    if stacked and not blind and row.get("position_text"):
+        facts.append(f"z per telescope position: {html.escape(row['position_text'])}")
+    flags = "" if blind else _evidence(row, stacked)
+    if stacked and not blind and row.get("frame_marks"):
+        from ..extraction.stack import conflict
+        flags += f'<p class="facts">Your marks on single frames: {html.escape(row["frame_marks"])}</p>'
+        if conflict(row["decision"], row["frame_marks"]):
+            flags += '<p class="check">The mark here differs from a mark on a single frame. The mark on the stack counts.</p>'
     if not blind and not row["extracted"] and not row["decision"]:
         flags = '<p class="check">not extracted, please check</p>' + flags
     chosen = float(row.get("same_as", np.nan))
@@ -267,13 +280,55 @@ def _card(i, row, strip, thumb, objects, bands, mask_z, columns, blind, toleranc
     radios = "".join(f'<label><input type="radio" name="d{i}" value="{v}"{" checked" if row["decision"] == v else ""}> '
                      f'{v.replace("_", " ")}</label>' for v in DECISIONS)
     radios = radios.replace("> same</label>", f"> same as</label> <select aria-label=\"Same object as\"><option>choose</option>{options}</select>&emsp;")
+    pictures = strip if stacked else f'<img class="strip" src="{strip}" alt="2D frame along candidate {i + 1}">'
     sky = f'<img class="thumb" src="{thumb}" alt="Sky image at candidate {i + 1}">' if thumb else ""
     tag = f' data-target="{html.escape(str(row["target"]), quote=True)}"' if str(row.get("target", "") or "") else ""
     return (f'<section class="card" data-column="{column:.1f}"{tag}><h2>{i + 1}. Column {column:.0f}</h2>'
             f'<p class="facts">{" &middot; ".join(facts)}</p>{flags}<div class="row">'
-            f'<img class="strip" src="{strip}" alt="2D frame along candidate {i + 1}">{sky}</div><p>{radios}</p>'
+            f'{pictures}{sky}</div><p>{radios}</p>'
             f'<input type="text" aria-label="Note" placeholder="Note" value="{html.escape(str(row["note"]), quote=True)}">'
             "</section>")
+
+
+def _stack_strips(i, row, planes, mask, track, binning, head, strong) -> str:
+    """Labelled strips of one candidate: aligned stack, each telescope position, the detector, A-B (006)."""
+    names = [p.split(":")[0].strip() for p in str(head["POSITION"]).split(";")]
+    frames = [p.split(":")[1].strip().split(", ") for p in str(head["POSITION"]).split(";")]
+    moved = dict(zip(str(head["STACKFR"]).split(","), (float(s) for s in str(head["SHIFTS"]).split(","))))
+    shifts, none = [moved[f[0]] for f in frames], np.zeros_like(mask)
+    total, out = int(head["STACKN"]), [("SKY STACK", f"all {int(head['STACKN'])} frames, aligned on the sky. A source is brightest here.", planes["SKYSUB"], mask, 0.0, ())]
+    many = len(names) > 1
+    for name, group, shift in zip(names, frames, shifts) if many else ():
+        out.append((f"POSITION {name}", f"{len(group)} of {total} frames ({', '.join(f.split('.')[-1] for f in group)}). A source is in every position.",
+                    planes[f"POS_{name}"], none, 0.0, ()))
+        out.append((f"DETECTOR at position {name}", "all frames, nothing shifted. A defect is as strong here as on the left; a source is weaker.",
+                    planes["DETECTOR"], none, shift, ()))
+    if "DIFF" in planes and many:
+        gaps = sorted({round(a - b, 1) for a in shifts for b in shifts if a != b})
+        copies = sorted({round(c + g - float(row["column"]), 1) for c in [*strong, float(row["column"])] for g in gaps})
+        title = f"{names[0]} MINUS {names[1]}" if len(names) == 2 else "EACH POSITION MINUS THE OTHERS"
+        out.append((title, f"Defects cancel. Every source has dark copies {' and '.join(f'{g:+.0f}' for g in gaps[:4])} columns away: "
+                    "blue dots mark where copies of this and of the strong candidates fall.", planes["DIFF"], none, 0.0, copies))
+    text = ""
+    for title, caption, image, bad, shift, copies in out:
+        picture = _strip(image, bad, track - shift, binning, copies, "0.45" if title.startswith("DETECTOR") else "C1")
+        wide = "" if title.startswith(("POSITION", "DETECTOR")) else ' class="wide"'
+        text += (f'<figure{wide}><figcaption><b>{title}</b>: {caption}</figcaption>'
+                 f'<img src="{picture}" alt="{title.lower()} along candidate {i + 1}"></figure>')
+    return f'<div class="strips">{text}</div>'
+
+
+def _stack_note(head, notes) -> str:
+    """Frames, shifts and positions of a stack, with links to the pages of the single frames."""
+    columns = [str(head[k]).split(",") for k in ("STACKFR", "SHIFTS", "SHIFTSRC", "WEIGHTS")]
+    where = {f.strip(): p.split(":")[0].strip() for p in str(head["POSITION"]).split(";") for f in p.split(":")[1].split(",")}
+    source = dict(trace="common objects", image="slit on the image", header="header only", first="reference", observer="you")
+    lines = "".join(f'<tr><td><a href="../../review/{html.escape(f)}_review.html">{html.escape(f)}</a></td><td>{where[f]}</td><td>{float(s):+.1f}</td>'
+                    f'<td>{html.escape(source.get(q, q))}</td><td>{100 * float(w):.0f}%</td></tr>' for f, s, q, w in zip(*columns))
+    return (f'<p><b>This is a stack of {head["STACKN"]} frames</b>, {head["EXPTIME"] / 60:.0f} minutes in total. Each frame has its own page, linked below.</p>'
+            f'<table><tr><th>Frame</th><th>Telescope position</th><th>Shift (columns)</th><th>Shift from</th><th>Weight</th></tr>{lines}</table>'
+            + "".join(f'<p class="flag">{html.escape(n)}.</p>' for n in notes)
+            + '<p>A wrong shift or group? Edit <code>groups.csv</code> in the stacks folder and run <code>kosmos-reduce stack</code> with <code>--groups</code>.</p>')
 
 
 def _frame_note(head) -> str:
@@ -316,6 +371,8 @@ def review_frame(reduced_dir, frame: str, config: Optional[Dict] = None, blind: 
     table = Table.read(table_path)
     with fits.open(reduced_dir / "reduced_2d" / f"{frame}_skysub.fits") as h:
         head, skysub, mask = h[0].header, h["SKYSUB"].data.astype(float), h["MASK"].data
+        stacked = "STACKN" in head
+        planes = {x.name: x.data.astype(float) for x in h[1:] if x.name not in ("MASK", "VARIANCE", "SKY")} if stacked else {}
     u, binning, tolerance = np.linspace(-1, 1, skysub.shape[0]), frame_binning(head), match_tolerance(table)
     rows = [{k: "" if v is np.ma.masked else v for k, v in zip(table.colnames, r)} for r in table]     # empty text reads as masked
     apply_decisions(rows, read_decisions(decisions_path(reduced_dir, frame)), tolerance)
@@ -352,9 +409,14 @@ def review_frame(reduced_dir, frame: str, config: Optional[Dict] = None, blind: 
     if rows and evidence.get("enabled", True):
         _check_stars(rows, objects, field, solution, evidence, table, table_path)
 
-    cards = [_card(i, r, _strip(skysub, mask, legendre.legval(u, np.asarray(r["track"], float)), binning),
+    strong = [float(r["column"]) for r in rows if np.nanmax([0.0, r["z_loop"], r["z_joint"]]) >= 15 and "defective_column" not in str(r["flags"])]
+
+    def picture(i, r):
+        track = legendre.legval(u, np.asarray(r["track"], float))
+        return _stack_strips(i, r, planes, mask, track, binning, head, strong) if stacked else _strip(skysub, mask, track, binning)
+    cards = [_card(i, r, picture(i, r),
                    thumbs[i] if thumbs else "", objects, bands, (config.get("joint") or {}).get("mask_z", 25.0),
-                   [float(q["column"]) for q in rows], blind, tolerance) for i, r in enumerate(rows)]
+                   [float(q["column"]) for q in rows], blind, tolerance, stacked) for i, r in enumerate(rows)]
     when = str(head.get("DATEOBS", ""))
     stamp = "".join(c for c in when.split(".")[0] if c.isalnum())
     name, csv_name = html.escape(frame), f"{frame}_{stamp}_decisions.csv" if stamp else decisions_path(reduced_dir, frame).name
@@ -367,11 +429,11 @@ def review_frame(reduced_dir, frame: str, config: Optional[Dict] = None, blind: 
 <h1>{name}: which candidates are real?</h1>
 <p>The list is meant to be complete, not pure: expect false ones. Each strip follows the candidate's own track, so a real
 source is a <b>horizontal</b> line between the dashes along most of the frame. Detector columns cross at an angle.</p>
-<p>{note}</p>{_frame_note(head)}{warm}
+<p>{note}</p>{_stack_note(head, table.meta.get('notes', [])) if stacked else ''}{_frame_note(head)}{warm}
 <ol><li>Mark each candidate. Use <b>same as</b> for a second track on the light of another one, and <b>unsure</b> freely.</li>
 <li>Press <b>Save decisions</b> at the bottom. The file goes to your downloads folder.</li>
 <li>Do the same on the other pages (<a href="index.html">all frames</a>), then run:<br><code id="cmd">{command}</code>
-<button id="copy">Copy</button><br>Objects marked real are extracted; those marked not real or same are dropped.</li></ol>
+<button id="copy">Copy</button><br>Objects marked real are extracted{' from every frame at their own column, and combined' if stacked else ''}; those marked not real or same are dropped.</li></ol>
 {whole}{click}</header><main>{"".join(cards) or "<p>No candidates.</p>"}</main>
 <div id="bar"><span id="count"></span> <button id="save">Save decisions</button></div>
 <script>{script}{clicker}</script></body></html>"""

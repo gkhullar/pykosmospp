@@ -50,9 +50,10 @@ This project extends the original pyKOSMOS with AI-assisted development, spec-dr
 - **Wavelengths per trace**: Ne+Ar+Kr arc fit, corrected with night-sky lines
 - **Candidate review**: a second search lists faint sources against the detector's column structure; you decide on a web page which are real
 - **Slit identification**: matches the slit to a Legacy Surveys download, your own image, or a directory of images
-- **Close neighbours and repeated exposures**: joint extraction and coaddition
+- **Close neighbours**: joint extraction
+- **Repeated exposures**: `kosmos-reduce stack` aligns, searches and reviews them together, then extracts one spectrum
 
-Not included: flux calibration, and command-line reduction of dithered pairs. Four set-ups are supported: red 2.0-low and 2.10-ctr, blue 2.05-high unbinned and 2×2. See [What Is New](https://pykosmospp.readthedocs.io/en/latest/changelog.html).
+Not included: flux calibration. Four set-ups are supported: red 2.0-low and 2.10-ctr, blue 2.05-high unbinned and 2×2. See [What Is New](https://pykosmospp.readthedocs.io/en/latest/changelog.html).
 
 ---
 
@@ -413,7 +414,7 @@ copies or substantial portions of the Software.
 - [x] Joint search for faint sources, with human review
 
 ### Planned
-- [ ] Dithered pairs in the command-line pipeline
+- [x] Repeated and dithered exposures: `kosmos-reduce stack`
 - [ ] Other dispersers and slit positions
 - [ ] Flux calibration using standard stars
 - [ ] Multi-object slit support

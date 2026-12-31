@@ -51,6 +51,16 @@ def create_output_dirs(output_dir: Path, subdirs: List[str] = None) -> Dict[str,
     return paths
 
 
+def last_run(reduced_dir, frame):
+    """(input folder, configuration) of the last run that reduced ``frame``."""
+    import yaml
+    for path in sorted(Path(reduced_dir).glob('provenance_*.yaml'), reverse=True):
+        record = yaml.safe_load(path.read_text())
+        if frame in [Path(p).stem for p in record['files']['science']]:
+            return Path(record['files'].get('input_dir') or Path(record['files']['science'][0]).parent.parent), record['config']
+    raise FileNotFoundError(f'No provenance file in {reduced_dir} mentions {frame}; reduce it again')
+
+
 def discover_fits_files(input_dir: Path) -> Dict[str, List[Path]]:
     """
     Scan input directories and classify FITS files by type.

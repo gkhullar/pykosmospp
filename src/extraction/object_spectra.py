@@ -42,7 +42,9 @@ def select_traces(traces, candidates=(), min_z: float = 0.0, min_separation: flo
 
 def local_background(residual, mask, trace, others, *, inner: float = 14.0, outer: float = 60.0,
                      smooth_rows: int = 101) -> np.ndarray:
-    """Slowly varying residual level beside a trace, other traces excluded (one value per row)."""
+    """Slowly varying residual level beside a trace, other traces excluded (one value per row).
+
+    The mean of the pixels within 5 sigma of the median: the median itself lies below the mean of a Poisson sky."""
     n_rows, n_cols = residual.shape
     offsets = np.arange(-int(outer), int(outer) + 1)
     cols = np.rint(trace.spatial_positions).astype(int)[:, None] + offsets[None, :]
@@ -56,7 +58,10 @@ def local_background(residual, mask, trace, others, *, inner: float = 14.0, oute
     ok = np.isfinite(v).sum(axis=1) >= 10
     if ok.sum() < smooth_rows:
         return np.zeros(n_rows)
-    level = np.interp(np.arange(n_rows), np.flatnonzero(ok), np.nanmedian(v[ok], axis=1))
+    v = v[ok]
+    middle = np.nanmedian(v, axis=1)[:, None]
+    far = np.abs(v - middle) > 5 * 1.4826 * np.nanmedian(np.abs(v - middle), axis=1)[:, None]
+    level = np.interp(np.arange(n_rows), np.flatnonzero(ok), np.nanmean(np.where(far, np.nan, v), axis=1))
     return median_filter(level, smooth_rows, mode="nearest")
 
 
@@ -78,7 +83,8 @@ def extract_object(frame, sky, mask, trace, others, arc, *, aperture_width: int 
     if joint is None:
         obj = residual - bkg[:, None]
         variance = frame.model_variance(sky, median_filter(np.where(mask, 0.0, obj), 5))
-        trace.fit_profile(obj, variance, aperture_width=aperture_width, mask=mask)
+        if trace.spatial_profile is None:                # known already for objects marked on a stack
+            trace.fit_profile(obj, variance, aperture_width=aperture_width, mask=mask)
         spec = extract_optimal(obj, variance, trace, aperture_width=aperture_width, mask=mask)
         flux, err = spec.flux.value, spec.uncertainty.array
     else:

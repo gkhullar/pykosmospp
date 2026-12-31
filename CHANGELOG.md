@@ -5,6 +5,20 @@ All notable changes to the pyKOSMOS Spectral Reduction Pipeline will be document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - planned
+
+### Added (feature 006)
+- `kosmos-reduce stack`: groups by strip of sky, shifts from common objects, image or header, stacks per sky, detector, position and A-B
+- Review page for stacks with labelled strips, significance per position, expected dark copies, marks of the single frames
+- `apply` on a stacks folder: extraction from every frame at its own column, `coadd(weights="constant")`
+- Objects known from a stack are kept out of the sky fit of a frame (`find_objects_single(known=...)`)
+- Configuration section `coadd2d`; `scripts/stack_recovery.py`
+
+### Fixed (feature 006)
+- For extraction, the slit illumination under masked objects is bridged with up to 15 columns per side instead of one; one column's noise was
+  multiplied by the width of the object. Searches and candidate lists are unchanged, so earlier marks stay valid
+- Local sky level: clipped mean instead of median (skewed counts)
+
 ## [0.5.0] - planned
 
 ### Added (feature 005)

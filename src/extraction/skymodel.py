@@ -48,6 +48,11 @@ class SkyModel:
     pass_index: int = 0
     params: dict = field(default_factory=dict)
     illum_term: Optional[np.ndarray] = None   # part of ``model`` from the per-column illumination
+    bridge_term: Optional[np.ndarray] = None  # to add under masked objects for extraction; not in ``model``, so that lists stay as marked
+
+    @property
+    def for_extraction(self) -> np.ndarray:
+        return self.model if self.bridge_term is None else self.model + self.bridge_term
 
 
 def _knots(t: np.ndarray, spacing: float, k: int = 3, min_per_span: int = 4) -> np.ndarray:
@@ -90,6 +95,19 @@ def _lsq_bspline(t: np.ndarray, y: np.ndarray, w: np.ndarray, knots: np.ndarray,
 def _distinct_fraction(t: np.ndarray) -> float:
     frac = np.abs(t - np.round(t))
     return float(np.mean(frac > 1e-3))
+
+
+def _bridge(values: np.ndarray, good: np.ndarray, reach: int = 15) -> np.ndarray:
+    """Fill the gaps between the indices ``good`` with a straight line between the means of up to ``reach`` good columns on each side.
+
+    A line between the two columns next to the gap would carry their noise over the whole width of a masked object.
+    """
+    out = np.interp(np.arange(values.size), good, values[good])
+    for k in np.flatnonzero(np.diff(good) > 1):
+        left, right = good[max(k - reach + 1, 0):k + 1], good[k + 1:k + 1 + reach]
+        gap = np.arange(good[k] + 1, good[k + 1])
+        out[gap] = np.interp(gap, [left.mean(), right.mean()], [values[left].mean(), values[right].mean()])
+    return out
 
 
 def fit_global_sky(data: np.ndarray, variance: np.ndarray, mask: Optional[np.ndarray], geometry,
@@ -225,7 +243,7 @@ def fit_global_sky(data: np.ndarray, variance: np.ndarray, mask: Optional[np.nda
             fit_mask = new_mask
 
     model = S_img * (1.0 + p_cols)[None, :] + q_img
-    illum_term = None
+    illum_term = bridge_term = None
     if illum_columns:
         # Non-parametric slit-illumination function: per-column multiplicative factor estimated
         # with weights S^2/V, i.e. dominated by bright sky lines, so continuum of a
@@ -243,17 +261,18 @@ def fit_global_sky(data: np.ndarray, variance: np.ndarray, mask: Optional[np.nda
             pc = np.zeros(n_cols)
             pc[okc] = num[okc] / den[okc]
             idx = np.where(okc)[0]
+            steady = _bridge(pc, idx)
             pc = np.interp(np.arange(n_cols), idx, pc[idx])
             if illum_smooth and illum_smooth > 1:
-                pc = ndimage_median(pc, illum_smooth)
-            illum_term = S_img * pc[None, :]
-            illum_term[~inslit] = 0.0
+                pc, steady = ndimage_median(pc, illum_smooth), ndimage_median(steady, illum_smooth)
+            illum_term, bridge_term = S_img * pc[None, :], S_img * (steady - pc)[None, :]
+            illum_term[~inslit] = bridge_term[~inslit] = 0.0
             model = model + illum_term
             params["illum_columns_rms"] = float(np.std(pc[geometry.col_min:geometry.col_max + 1]))
     model[~inslit] = 0.0
     params["rejected_frac"] = n_rej / max(good.sum(), 1)
     params["illum_poly"] = p_cols[geometry.col_min:geometry.col_max + 1:max(1, geometry.length // 8)].tolist()
-    return SkyModel(model, ~fit_mask, pass_index, params, illum_term)
+    return SkyModel(model, ~fit_mask, pass_index, params, illum_term, bridge_term)
 
 
 def object_mask(shape, items: Iterable, geometry=None, *, local_maskwidth: float = 4.0,

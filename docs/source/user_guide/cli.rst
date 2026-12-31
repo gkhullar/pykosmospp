@@ -82,6 +82,19 @@ same frame are replaced.
 
     kosmos-reduce apply reduced/ --decisions ~/Downloads
 
+stack
+=====
+
+Stack repeated exposures of the same strip of sky, search the stacks, and write their review pages to ``reduced/stacks/``. See :ref:`stacking`.
+
+.. code-block:: bash
+
+    kosmos-reduce stack reduced/
+    kosmos-reduce stack reduced/ --groups my_groups.csv --only J1234_1
+    kosmos-reduce apply reduced/stacks/ --decisions ~/Downloads --processes 3
+
+``--processes`` sets how many frames are reduced at the same time (default 2, about 2 GB of memory each).
+
 inventory
 =========
 

@@ -220,6 +220,15 @@ binning:
     method: "sum"
 
 # ----------------------------------------------------------------------------
+# Stacks of repeated exposures: kosmos-reduce stack (006)
+# ----------------------------------------------------------------------------
+coadd2d:
+  offsets: auto            # auto: common objects, then the image, then the header; header: header only
+  weights: auto            # auto: signal / variance of each frame; uniform
+  strip_tolerance: 1.0     # arcsec across the slit; frames further apart show another strip of the sky
+  max_disagreement: 1.0    # arcsec between measured and header shift above which the observer is told
+
+# ----------------------------------------------------------------------------
 # AB Subtraction (Nod-Dither Pairs)
 # ----------------------------------------------------------------------------
 ab_subtraction:

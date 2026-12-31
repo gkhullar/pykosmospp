@@ -22,13 +22,15 @@ from .extraction.findobj_loop import find_objects_single
 from .extraction.findobj_types import FindObjConfig
 from .extraction.object_spectra import ObjectSpectrum, extract_object, select_traces
 from .extraction.evidence import add_evidence, flat_defects
-from .extraction.image_candidates import DEFAULTS, add_image_candidates, add_targets, extract_groups, group_trace
+from .extraction.image_candidates import add_targets, extract_groups, group_trace, image_step
+from .extraction.stack import force_rows
 from .extraction.review import (MATCH_TOLERANCE, apply_decisions, build_candidates, candidate_table, check_same, decisions_path, read_decisions,
                                 review_state, run_joint_search, traces_to_extract)
 from .io.config import load_config
 from .conventions import frame_binning
 from .io.inventory import arc_sets, check_setup, header_target, lamps_of, read_header, setup_name, setup_of, template_of
 from .io.organize import discover_fits_files
+from .quality.slit_identify import header_slit_pa
 from .wavelength.tilt import fit_tilt_model
 
 
@@ -109,7 +111,8 @@ class PipelineRunner:
         output_dir: Path,
         config: Optional[Dict] = None,
         mode: str = 'batch',
-        science: Optional[Sequence[str]] = None
+        science: Optional[Sequence[str]] = None,
+        places: Optional[Dict[str, List[dict]]] = None
     ):
         """
         Initialize pipeline runner.
@@ -126,11 +129,14 @@ class PipelineRunner:
             'batch' or 'interactive'
         science : sequence of str, optional
             Reduce only science frames whose file stem is listed
+        places : dict, optional
+            Objects to extract, per frame, that were marked on a stack: ``column``, ``track`` and ``fwhm`` (006)
         """
         self.input_dir = Path(input_dir)
         self.output_dir = Path(output_dir)
         self.mode = mode
         self.science = set(science) if science else None
+        self.places = places or {}
         
         # Load configuration
         if config is None:
@@ -288,7 +294,7 @@ class PipelineRunner:
             logger.warning(f"Tilt from sky lines failed ({exc}); using the arc")
             tilt = fit_tilt_model(sum(arc.values()), flat.geometry, source='arc')
         fo = find_objects_single(frame.data, frame.variance, mask, geometry=flat.geometry, tilt=tilt,
-                                 config=cfg, readnoise=readnoise)
+                                 config=cfg, readnoise=readnoise, known=[(p['track'], p['fwhm']) for p in self.places.get(name, ())])
         for c in fo.straight_candidates():
             logger.warning(f"{path.name}: possible straight trace at column {c.x_ref:.0f} (z={c.z:.1f}) was absorbed "
                            "by the sky model; see skysub.illum_columns in the documentation")
@@ -300,10 +306,16 @@ class PipelineRunner:
         joint = run_joint_search(frame, mask, flat.geometry, fo, self.config)
         rows = build_candidates(fo, joint, frame.data.shape[0], self._tolerance)
         residual, model_var = frame.data - fo.sky.model, frame.model_variance(fo.sky.model)
-        result.slit = self._image_step(name, fits.getheader(path), rows, fo, residual, model_var, mask)
+        best = max((t for t in fo.traces if t.channel == 'continuum' and t.sign > 0 and t.status == 'CONFIRMED'),
+                   key=lambda t: t.snr_estimate, default=None)
+        head = fits.getheader(path)
+        result.slit = image_step(name, str(head.get('RA', '')), str(head.get('DEC', '')), rows, None if best is None else best.spatial_positions,
+                                 residual, fo.sky.model, model_var, mask, self._defects, self.config, self.output_dir / 'images',
+                                 header_slit_pa(head), self._binning)
         unmatched = apply_decisions(rows, read_decisions(decisions_path(self.output_dir, name)), self._tolerance)
         for d in add_targets(rows, unmatched, *frame.data.shape, bin_x=bx):
             logger.warning(f"{name}: the decision about column {d['column']:.0f} matches no candidate and is ignored")
+        force_rows(rows, self.places.get(name, ()), self._tolerance)
         try:
             check_same(rows, self._tolerance)
         except ValueError as exc:
@@ -331,7 +343,8 @@ class PipelineRunner:
                     f"({sum(r['found_by'] == 'joint' for r in rows)} only in the joint search)")
         if not traces:
             logger.warning(f"{name}: nothing extracted (best z={fo.best_z:.1f} at column {fo.best_x:.0f})")
-        groups = extract_groups(rows, residual, model_var, mask, reach=ext['aperture_width'] / bx, bin_x=bx)
+        sky = fo.sky.for_extraction                  # steadier under the objects than the model of the searches
+        groups = extract_groups(rows, frame.data - sky, model_var, mask, reach=ext['aperture_width'] / bx, bin_x=bx)
         parts = {}
         for r in (r for r in rows if id(r) in groups):
             t = min(traces, key=lambda t: abs(t.x_at(frame.data.shape[0] // 2) - r['column']))
@@ -339,7 +352,7 @@ class PipelineRunner:
             group_trace(t, groups[id(r)])
         for t in traces:
             others = [o for o in traces if o is not t]
-            obj = extract_object(frame, fo.sky.model, mask, t, others, arc,
+            obj = extract_object(frame, sky, mask, t, others, arc,
                                  aperture_width=ext['aperture_width'], arc_order=self.config['wavelength']['poly_order'],
                                  joint=parts.get(id(t)), arc_frame=arc_set.name, template=self._template, binning=self._binning)
             near = [r for r in rows if r['extracted'] and abs(r['column'] - obj.meta['TRCX']) <= self._tolerance and r['decision']]
@@ -354,29 +367,6 @@ class PipelineRunner:
         if self.config.get('review', {}).get('enabled', False):
             self._review(result)
         return result
-
-    def _image_step(self, name, head, rows, fo, residual, variance, mask):
-        """Place the slit on the image and add the objects it shows (007). Never stops the reduction."""
-        from .quality.field_image import load_field_image
-        from .quality.slit_identify import header_slit_pa, place_slit
-        cfg = dict(DEFAULTS, **(self.config.get('image_candidates') or {}))
-        if not cfg['enabled']:
-            return None
-        try:
-            field_image = load_field_image(self.config.get('identify') or {}, dict(FIELDRA=str(head.get('RA', '')), FIELDDEC=str(head.get('DEC', ''))),
-                                           self.output_dir / 'images')
-            if field_image is None:
-                return None
-            best = max((t for t in fo.traces if t.channel == 'continuum' and t.sign > 0 and t.status == 'CONFIRMED'),
-                       key=lambda t: t.snr_estimate, default=None)
-            slit = place_slit(residual, mask.astype(float), fo.sky.model, None if best is None else best.spatial_positions, field_image,
-                              header_slit_pa(head), name, self._binning)
-            if not (slit.secure or slit.from_header):
-                return None
-            return add_image_candidates(rows, field_image, slit, residual, variance, mask, self._defects, cfg, self._binning[0])
-        except (OSError, ValueError) as exc:
-            logger.warning(f"{name}: no candidates from the image ({exc})")
-            return None
 
     def _remove_rejected(self, name: str, rows) -> None:
         """Delete spectra of an earlier reduction whose object was since judged not real."""
@@ -404,7 +394,6 @@ class PipelineRunner:
 
     def _write(self, result: FrameResult, frame, fo, mask, arc: ArcSet) -> None:
         """1D spectra (FITS table), sky-subtracted 2D frame and QA figures."""
-        from .quality.slit_identify import header_slit_pa
         from .quality.spectrum_plots import plot_2d, plot_arc_solution, plot_spectra, use_project_style
         name, head = result.path.stem, read_header(result.path)
         prov = dict(OBJNAME=header_target(head, self._names), SRCFILE=result.path.name, ARCFILE=arc.name,

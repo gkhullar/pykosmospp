@@ -161,6 +161,27 @@ def add_image_candidates(rows: List[dict], field, solution, residual, variance, 
     return solution
 
 
+def image_step(name: str, ra: str, dec: str, rows, track, residual, sky, variance, mask, defects, config: dict, images_dir, slit_pa, binning=(1, 1)):
+    """Place the slit on the image and add the objects it shows. ``track``: the brightest object. Returns the placement or None; never raises
+    for a missing or unusable image."""
+    from ..quality.field_image import load_field_image
+    from ..quality.slit_identify import place_slit
+    cfg = dict(DEFAULTS, **(config.get("image_candidates") or {}))
+    if not cfg["enabled"]:
+        return None
+    try:
+        field = load_field_image(config.get("identify") or {}, dict(FIELDRA=ra, FIELDDEC=dec), images_dir)
+        if field is None:
+            return None
+        slit = place_slit(residual, mask.astype(float), sky, track, field, slit_pa, name, binning)
+        if not (slit.secure or slit.from_header):
+            return None
+        return add_image_candidates(rows, field, slit, residual, variance, mask, defects, cfg, binning[0])
+    except (OSError, ValueError) as exc:
+        logger.warning(f"{name}: no candidates from the image ({exc})")
+        return None
+
+
 def add_targets(rows: List[dict], unmatched: List[dict], n_rows: int, n_cols: int, bin_x: int = 1) -> List[dict]:
     """Rows for places clicked on the image. Returns the decisions that still match nothing."""
     left = []
@@ -180,7 +201,7 @@ def add_targets(rows: List[dict], unmatched: List[dict], n_rows: int, n_cols: in
 def joint_groups(rows: Sequence[dict], reach: float) -> List[List[dict]]:
     """Groups to extract together: two or more extracted objects that the image shows (or were clicked), closer than ``reach`` px."""
     keep = [r for r in rows if r["decision"] not in ("not_real", "same") and (
-        r["extracted"] or r["found_by"] in ("image", "click") or "in_image" in r["flags"])]
+        r["extracted"] or r["found_by"] in ("image", "click", "stack") or "in_image" in r["flags"])]
     keep.sort(key=lambda r: r["column"])
     groups, run = [], []
     for r in keep:
@@ -189,7 +210,7 @@ def joint_groups(rows: Sequence[dict], reach: float) -> List[List[dict]]:
             run = []
         run.append(r)
     groups.append(run)
-    return [g for g in groups if sum(bool(r["extracted"]) and (r["found_by"] in ("image", "click") or "in_image" in r["flags"]) for r in g) > 1]
+    return [g for g in groups if sum(bool(r["extracted"]) and (r["found_by"] in ("image", "click", "stack") or "in_image" in r["flags"]) for r in g) > 1]
 
 
 def extract_groups(rows, residual, variance, mask, reach: float, bin_x: int = 1) -> Dict[int, dict]:

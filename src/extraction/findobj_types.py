@@ -11,7 +11,7 @@ from __future__ import annotations
 import copy
 import warnings
 from dataclasses import dataclass, field, asdict
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Sequence, Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -248,6 +248,7 @@ class FindObjectsInput:
     readnoise: float = 3.7
     config: Optional[FindObjConfig] = None
     header_dither_px: Optional[float] = None  # predicted dither from headers (px)
+    known: Sequence = ()                       # (track, fwhm) of certain objects, kept out of the sky fits (006)
     seed: int = 0
 
 

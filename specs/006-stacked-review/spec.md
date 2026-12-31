@@ -1,6 +1,6 @@
 # Feature Specification: Stack First, Then Search and Review
 
-**Feature**: `006-stacked-review` · **Created**: 2026-12-31 · **Status**: Approved by the observer 2026-12-31; plan not written yet · **Target**: v0.6 ·
+**Feature**: `006-stacked-review` · **Created**: 2026-12-31 · **Status**: Implemented 2026-12-31 (report.md); SC-005 waits for the observer · **Target**: v0.6 ·
 **Constitution**: v1.2.1 · **Builds on**: 003, 004
 **Input (user)**: "each individual frame is too faint, therefore we need to stack. if dithering is happening, then the stacking has to
 be ABBA pattern, etc. how do we run this detection algorithm/manual real/unreal check AFTER stacking as well?" / "some white
@@ -97,9 +97,9 @@ As the observer I want one page per stack, marked exactly like the page of a fra
 ## Gates before the plan (constitution)
 
 - [x] Observer approves this spec (2026-12-31)
-- [ ] Upstream check: PypeIt 2D coaddition (`pypeit_coadd_2dspec`) and `pypeit_coadd_1dspec`; pyKOSMOS
-- [ ] Reference notebooks and `resources/` consulted
-- [ ] A failing test for each Success Criterion before the code
+- [x] Upstream check: PypeIt 2D coaddition (`pypeit_coadd_2dspec`) and `pypeit_coadd_1dspec`; pyKOSMOS
+- [x] Reference notebooks and `resources/` consulted
+- [x] A failing test for each Success Criterion before the code
 - [x] 004/T025 finished (2026-12-31), because the target that needs stacking belongs to a held-out night
 
 ## Out of scope

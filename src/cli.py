@@ -459,17 +459,8 @@ def add_apply_arguments(p):
     p.add_argument('reduced_dir', type=Path, help='Output directory of a previous reduction')
     p.add_argument('--decisions', type=Path, nargs='+', default=[], metavar='PATH',
                    help='Saved decision files, or the folder that contains them (default: files already in review/)')
+    p.add_argument('--processes', type=int, default=2, metavar='N', help='For stacks: frames reduced at the same time (default: 2)')
     return p
-
-
-def _last_run(reduced_dir, frame):
-    """(input folder, configuration) of the last run that reduced ``frame``."""
-    import yaml
-    for path in sorted(reduced_dir.glob('provenance_*.yaml'), reverse=True):
-        record = yaml.safe_load(path.read_text())
-        if frame in [Path(p).stem for p in record['files']['science']]:
-            return Path(record['files'].get('input_dir') or Path(record['files']['science'][0]).parent.parent), record['config']
-    raise FileNotFoundError(f'No provenance file in {reduced_dir} mentions {frame}; reduce it again')
 
 
 def cmd_apply(args):
@@ -477,8 +468,10 @@ def cmd_apply(args):
     from astropy.io import fits
     from astropy.table import Table
     from .extraction.review import apply_decisions, check_same, collect_decision_files, decisions_path, match_tolerance, merge_decisions, read_decisions, write_decisions
+    from .io.organize import last_run
     from .quality.review_page import closing_lines
     logger, out = logging.getLogger(__name__), args.reduced_dir
+    stacks = (out / 'groups.csv').exists()            # the folder holds stacks (006)
     try:
         tables = {p.name[:-len('_candidates.ecsv')]: p for p in sorted((out / 'review').glob('*_candidates.ecsv'))}
         if not tables:
@@ -499,7 +492,7 @@ def cmd_apply(args):
             before = ['' if hasattr(d, 'mask') else str(d) for d in table['decision']]
             if frame in new or [r['decision'] for r in rows] != before:
                 todo[frame] = marks
-        runs = {frame: _last_run(out, frame) for frame in todo}
+        runs = {} if stacks else {frame: last_run(out, frame) for frame in todo}
     except (OSError, ValueError) as exc:
         logger.error(f'Nothing was changed: {exc}')
         return EXIT_INVALID_INPUT
@@ -508,12 +501,48 @@ def cmd_apply(args):
     try:
         for frame, marks in todo.items():
             write_decisions(decisions_path(out, frame), marks, observed[frame])
+            if stacks:
+                from .extraction.stack import extract_stack
+                from .quality.review_page import review_frame, write_index
+                extract_stack(out, frame, processes=args.processes)
+                review_frame(out, frame, last_run(out.parent, fits.getheader(out / 'reduced_2d' / f'{frame}_skysub.fits')['STACKFR'].split(',')[0])[1])
+                write_index(out)
+                continue
             raw, config = runs[frame]
             PipelineRunner(raw, out, config=config, science=[frame]).run()
-    except CriticalPipelineError as exc:
+    except (CriticalPipelineError, FileNotFoundError) as exc:
         logger.error(f'Pipeline error: {exc}')
         return EXIT_INVALID_INPUT
     print('\n'.join(closing_lines(out)))
+    return EXIT_SUCCESS
+
+
+def add_stack_arguments(p):
+    """Arguments of ``kosmos-reduce stack``."""
+    p.add_argument('reduced_dir', type=Path, help='Output directory of a previous reduction')
+    p.add_argument('--groups', type=Path, metavar='FILE', help='Your edited copy of stacks/groups.csv')
+    p.add_argument('--only', metavar='GROUP', help='Stack one group only')
+    p.add_argument('--config', type=Path, help='Configuration file (default: that of the reduction)')
+    return p
+
+
+def cmd_stack(args):
+    """Stack the frames of each target that show the same strip of sky, search the stacks, write their review pages (006)."""
+    from .extraction.stack import run_stack
+    from .quality.review_page import closing_lines
+    try:
+        done = run_stack(args.reduced_dir, groups_file=args.groups, only=args.only, config=load_config(args.config) if args.config else None)
+    except (OSError, ValueError) as exc:
+        logging.getLogger(__name__).error(str(exc))
+        return EXIT_INVALID_INPUT
+    if not done:
+        print('Nothing to stack: no two frames show the same strip of sky.')
+        return EXIT_SUCCESS
+    for s in done:
+        print(f"{s.name}: " + ", ".join(f"{f.name} ({f.shift:+.1f} columns, from {f.shift_source})" for f in s.frames))
+        print("".join(f"  {n}\n" for n in s.notes), end="")
+    print(f"Groups and shifts, which you can edit: {(args.reduced_dir / 'stacks' / 'groups.csv').resolve()}")
+    print('\n'.join(closing_lines(args.reduced_dir / 'stacks')))
     return EXIT_SUCCESS
 
 
@@ -657,6 +686,7 @@ Examples:
     ))
 
     add_apply_arguments(subparsers.add_parser('apply', help='Apply the decisions saved from the review pages'))
+    add_stack_arguments(subparsers.add_parser('stack', help='Stack repeated exposures, search the stacks, write review pages'))
     add_inventory_arguments(subparsers.add_parser('inventory', help='List nights and set-ups of raw data'))
 
     argv = sys.argv[1:] if argv is None else list(argv)
@@ -664,6 +694,10 @@ Examples:
         setup_logging()
         return cmd_apply(add_apply_arguments(argparse.ArgumentParser(
             prog='kosmos-reduce apply', description='Apply the decisions saved from the review pages')).parse_args(argv[1:]))
+    if argv and argv[0] == 'stack':
+        setup_logging()
+        return cmd_stack(add_stack_arguments(argparse.ArgumentParser(
+            prog='kosmos-reduce stack', description='Stack repeated exposures, search the stacks, write review pages')).parse_args(argv[1:]))
     if argv and argv[0] == 'inventory':
         setup_logging()
         return cmd_inventory(add_inventory_arguments(argparse.ArgumentParser(

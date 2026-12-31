@@ -17,11 +17,12 @@ from pathlib import Path
 from typing import Dict, List
 
 import numpy as np
+from astropy.coordinates import SkyCoord
 from astropy.io import fits
 from astropy.time import Time
 from scipy.ndimage import median_filter
 
-from src.conventions import KOSMOS_SHAPE, MEASURED_GAIN, MEASURED_READNOISE
+from src.conventions import KOSMOS_PLATE_SCALE, KOSMOS_SHAPE, MEASURED_GAIN, MEASURED_READNOISE
 from src.validation.injection import load_sky_template
 from src.wavelength.arc import LAMP_LINES, SKY_LINES
 from src.wavelength.match import load_arc_template
@@ -36,6 +37,7 @@ SMILE_ROWS = 8.0                           # curvature of the lines, centre to e
 FLEXURE = 1.5                              # rows between lamps and sky
 SOURCE_COLUMNS = (900.0, 1250.0)           # at the middle row
 HOT_COLUMNS = (1400, 1402)                 # first and last, see generate_science_frame
+SLIT_ANGLE = 70.0                          # degrees on the sky
 SOURCE_DRIFT = 4.0                         # columns, middle to end of the frame
 SOURCE_FWHM = 6.0                          # columns
 EMISSION_LINE = 6800.0                     # Angstrom, in every source
@@ -161,11 +163,13 @@ def cosmic_rays(n: int, seed: int):
 
 
 def generate_science_frame(output_path: Path, num_traces: int = 1, trace_snr=10.0, exposure_time: float = 1800.0,
-                           n_cosmic: int = 300, hot_columns: float = 0.0, seed: int = 0, number: int = 0, object_name: str = "synthetic") -> Path:
+                           n_cosmic: int = 300, hot_columns: float = 0.0, seed: int = 0, number: int = 0, object_name: str = "synthetic",
+                           offset: float = 0.0, pointing: bool = False) -> Path:
     """Night sky with 0 to 2 sources of constant flux, an emission line and cosmic rays.
 
     ``trace_snr``: S/N per row, one value or one per source. ``hot_columns``: electrons added to each pixel of HOT_COLUMNS,
-    a straight feature of the detector that is not a source.
+    a straight feature of the detector that is not a source. ``offset``: arcsec the telescope moved along the slit, which moves the
+    sources to lower columns. ``pointing``: write RA, DEC and OBJANGLE (slit at 70 degrees).
     """
     if not 0 <= num_traces <= len(SOURCE_COLUMNS):
         raise ValueError(f"num_traces must be 0 to {len(SOURCE_COLUMNS)}")
@@ -174,7 +178,7 @@ def generate_science_frame(output_path: Path, num_traces: int = 1, trace_snr=10.
     sigma, wanted = SOURCE_FWHM / 2.355, np.broadcast_to(trace_snr, num_traces)
     for i in range(num_traces):
         continuum = source_flux(float(wanted[i]), float(np.median(sky)))
-        x = source_column(i, rows)
+        x = source_column(i, rows) - offset / KOSMOS_PLATE_SCALE
         u = (x - 0.5 * sum(SLIT_COLUMNS)) / (0.5 * (SLIT_COLUMNS[1] - SLIT_COLUMNS[0]))
         line = np.exp(-0.5 * ((rows - (_line_row(EMISSION_LINE) + FLEXURE + SMILE_ROWS * u ** 2)) / 3.0) ** 2)
         flux = continuum * (1.0 + LINE_FLUX * line)
@@ -183,7 +187,14 @@ def generate_science_frame(output_path: Path, num_traces: int = 1, trace_snr=10.
     image[:, HOT_COLUMNS[0]:HOT_COLUMNS[1] + 1] += hot_columns
     r, c, electrons = cosmic_rays(n_cosmic, seed)
     np.add.at(image, (r, c), electrons)
-    return _write(output_path, "science", image, exposure_time, seed, objname=object_name, airmass=1.2, number=number)
+    _write(output_path, "science", image, exposure_time, seed, objname=object_name, airmass=1.2, number=number)
+    if pointing:
+        pa = np.radians(SLIT_ANGLE)
+        place = SkyCoord(150 + offset * np.sin(pa) / 3600 / np.cos(np.radians(20)), 20 + offset * np.cos(pa) / 3600, unit="deg")
+        with fits.open(output_path, mode="update") as h:
+            h[0].header["RA"], h[0].header["DEC"] = (c.to_string(sep=":", precision=4, unit=u) for c, u in ((place.ra, "hourangle"), (place.dec, "deg")))
+            h[0].header["OBJANGLE"] = SLIT_ANGLE - 90.0
+    return output_path
 
 
 def generate_test_dataset(output_dir: Path, num_bias: int = 10, num_flat: int = 3, num_arc: int = 1, num_science: int = 1,

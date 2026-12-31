@@ -1,13 +1,13 @@
 # Known Issues — pyKOSMOS++
 
-**Last updated**: 2026-12-31 · **Constitution**: v1.2.1 · **State**: 001 test debt closed; 004 and 007 implemented; held-out nights marked; 005 and 006 approved, not planned yet
+**Last updated**: 2026-12-31 · **Constitution**: v1.2.1 · **State**: 001 test debt closed; 004 and 007 implemented; held-out nights marked; 005 and 006 implemented, marks of the observer open
 
 ## Test status (honest, no skips)
 
 | | Count |
 |---|---|
-| Tests | 315 |
-| Passed | 315 |
+| Tests | 354 |
+| Passed | 354 |
 | Failed or errors | **0** |
 | **Skipped** | **0** (constitution VII; enforced by `tests/conftest.py`) |
 
@@ -32,6 +32,14 @@ the repository.
 | Line-only detections | Written to `*_candidates.ecsv` if traced, not extracted: on single frames most are sky residuals at the slit edges. |
 | 002 injection harness and `load_real_frame` | Still use gain 1.4 / read noise 3.7 (`src/conventions.py`); synthetic tests are self-consistent, real-frame injection S/N is not until updated. |
 | Few bias frames | The noise of the master bias is not in the errors. They are 5% too small with 3 bias frames and 1% with 10 (synthetic night, 001/T203). |
+
+## Feature 006 — open items and caveats
+
+| Item | Status |
+|---|---|
+| Level of faint continua | Uncertain by about 5 e⁻ per row (column structure of the sky), not in the errors: 15% at S/N 20 per frame (006 report §2, 006/T015) |
+| Frames at one position | Stacking adds little to the search; the pages say that defects are not separated |
+| Held-out group | Counts and tuning come from one group (006/T014) |
 
 ## Feature 003 — open items and caveats
 

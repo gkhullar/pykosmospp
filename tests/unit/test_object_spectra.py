@@ -197,3 +197,13 @@ def test_select_traces_keeps_secure_continuum_and_manual_only():
               tr(4, 560, 5), tr(5, 600, 30), tr(6, 640, float("nan"), status="MANUAL")]
     kept = select_traces(traces, [Cand(5, ["not_masked_in_final_sky"])], min_z=15)
     assert [t.candidate_id for t in kept] == [6, 0, 2]
+
+
+def test_local_background_is_the_mean_of_the_sky_not_its_median():
+    """Counts are skewed: the median of a Poisson sky lies below its mean, and every pixel under the profile inherits the difference."""
+    rng = np.random.default_rng(3)
+    residual = rng.poisson(30.0, (2000, 200)) - 30.0 + rng.normal(0, 2.0, (2000, 200))          # sky and read noise
+    residual[rng.integers(0, 2000, 300), rng.integers(0, 200, 300)] += 4000.0            # cosmic rays that the mask missed
+    trace = type("T", (), dict(spatial_positions=np.full(2000, 100.0)))()
+    level = local_background(residual, np.zeros(residual.shape, bool), trace, [])
+    assert abs(level.mean()) < 0.05

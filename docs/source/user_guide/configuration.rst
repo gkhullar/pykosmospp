@@ -86,6 +86,18 @@ Copy the whole of ``config/kosmos_defaults.yaml``, edit it, and pass it with ``-
    * - ``evidence.star_radius``
      - 11
      - Warn within this distance (arcsec) of a saturated star in the image
+   * - ``coadd2d.offsets``
+     - auto
+     - Shifts between repeated exposures: ``auto`` (common objects, then the image, then the header) or ``header`` (:ref:`stacking`)
+   * - ``coadd2d.weights``
+     - auto
+     - ``auto`` (signal over variance of each frame) or ``uniform``
+   * - ``coadd2d.strip_tolerance``
+     - 1.0
+     - Steps across the slit up to this size (arcsec) still show the same strip of sky
+   * - ``coadd2d.max_disagreement``
+     - 1.0
+     - Tell the observer if measured and header shift differ by more (arcsec)
    * - ``image_candidates.enabled``
      - true
      - List objects that the image shows on the slit (:ref:`details <image_candidates>`)

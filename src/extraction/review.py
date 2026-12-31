@@ -8,7 +8,8 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 from astropy.table import Table
 
-from ..models import Trace
+from ..models import SpatialProfile, Trace
+from .deblend import moffat_or_gauss
 from .joint_search import JointResult, joint_search
 from .tracefit import _legendre_fit
 
@@ -234,6 +235,8 @@ def traces_to_extract(default: List[Trace], rows: List[dict], tolerance: float =
             n = r["track"].size
             t = Trace(1 + max((k.trace_id for k in kept), default=-1), r["track"], np.arange(n), float(np.nanmax([0.0, r["z_loop"], r["z_joint"], r.get("z_image", np.nan)])),
                       trace_method="joint", fwhm=r["fwhm"], user_selected=True)
+        if r["found_by"] == "stack":             # one frame has too little light to measure the profile
+            t.spatial_profile = SpatialProfile("gaussian", 0.0, r["fwhm"], 1.0, moffat_or_gauss("gauss", r["fwhm"] / 2.355), 1.0)
         t.status, t.user_selected, r["extracted"] = "REVIEWED", True, True
         kept.append(t)
     return kept
