@@ -147,7 +147,7 @@ Before implementing each module, verify:
 
 ## Upstream Reference Pipelines (added 2026-12-29, constitution v1.2.0 §II)
 
-**Last upstream check**: 2026-12-30 (003 research §0: PypeIt 3.0.1, pyKOSMOS 0.3.8.1, specreduce 1.9.0; no change that affects us) — next check due before the next feature's `/speckit.plan`.
+**Last upstream check**: 2026-12-31 (004 research §0: PypeIt 3.0.1, pyKOSMOS 0.3.8.1, specreduce 1.9.0; no change that affects us) — next check due before the next feature's `/speckit.plan`.
 
 ### PypeIt 3.0.x (reference vocabulary and order of operations; KOSMOS not supported)
 - Release notes: https://pypeit.readthedocs.io/en/stable/whatsnew.html (read 2.0.0 → 3.0.1)

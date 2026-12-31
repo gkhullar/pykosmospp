@@ -1,10 +1,12 @@
-# Feature Specification: Evidence For and Against Each Candidate
+# Feature Specification: Flag First, Then the Observer Decides
 
-**Feature**: `004-candidate-evidence` · **Created**: 2026-12-30 · **Status**: Draft, waiting for the observer's review. No code
-before approval. · **Constitution**: v1.2.1 · **Builds on**: 002, 003
+**Feature**: `004-candidate-evidence` · **Created**: 2026-12-30 · **Status**: Approved by the observer
+2026-12-31. No code yet, see plan.md. · **Target**: v0.4 · **Constitution**: v1.2.1 · **Builds on**: 002, 003
 **Input (user)**: "spatial direction artifacts that could potentially be used 'defective columns' to weed out impure
 detections/false positives" / "a bright/saturated star could be used from imaging as a possible lowering of likelihood that its a
-real trace" / "looks like it is grabbing the curved trace of a different object"
+real trace" / "looks like it is grabbing the curved trace of a different object" / "in case of crowded slits,
+just ask the user ... with an interactive viewer" / "no need to automatically extract every real thing, just flagging candidates first is a huge bonus. but the process and steps need to be clear to the user" /
+"anything that looks like a PSF, and has multiple saturated pixels is a bright star"
 
 ## What was measured before this spec
 
@@ -34,6 +36,8 @@ Counts are sources that would be CONFIRMED under each rule. "Real objects" are t
   were rejected by the observer.
 - Main-search z of the same object falls when other sources share the slit (917 in `science.0025`: 92 → 28–40), while joint z
   hardly changes (120 → 94–106). Likely cause: `z_renormalize` divides by a scatter that contains the other sources. Not proven.
+- **The list is not affected**: in the same trials all 72 injected sources and all 60 real objects were listed, with 13–17 other
+  candidates per frame (12.5 with nothing injected). So asking the observer loses nothing that these trials contain.
 - 13 was read off the marks, so its zero on the untouched frames is not a test. The 30 others need an explanation first.
 - Small numbers, two frames, one pointing. Made with a scratch script; 004 must turn it into a command (FR-012).
 
@@ -42,29 +46,40 @@ Counts are sources that would be CONFIRMED under each rule. "Real objects" are t
 - Q: May a flag remove a candidate? → A: **No.** Complete, not pure (003). Flags inform; a person decides.
 - Q: Is 1306 in `science.0025` a separate object? → A: No, it is the light of 1293 (observer, 2026-12-30).
 - Q: 1172 / 1171? → A: Unsure in both frames.
+- Q: What to do in a crowded slit? → A: **Ask the observer** on the review page. CONFIRMED is not redefined, and the joint search
+  still does not confirm a source on its own (003/FR-002 stands).
+- Q: Must every real source be extracted automatically? → A: No. List and flag first; extract what the observer marks.
+- Q: What is a bright star? → A: Anything shaped like the PSF with several saturated pixels, judged in the image. No magnitude limit.
+- Q: Which other nights? → A: The observer provides data from many nights. Work from here on is v0.4.
 
-### Open, for the observer
+### Decided here, accepted by the observer 2026-12-31
 
-- **Q-OPEN-1**: May the joint search confirm a source on its own? 003/FR-002 forbids it. *Recommended*: yes, if SC-003 and SC-004
-  hold, because only this repairs the loss of real objects in a crowded slit. Otherwise the joint search can only veto.
-- **Q-OPEN-2**: Which second night, ideally with another pointing? SC-005 cannot be met without it.
-- **Q-OPEN-3**: What counts as a bright star: a magnitude limit, or saturation in the image? *Recommended*: a magnitude limit in
-  the config, because custom images saturate at different levels.
+- The pipeline asks for review in **every** frame with undecided candidates. It does not try to detect "crowded", because such a
+  test could itself fail.
+- Before review, CONFIRMED objects are still extracted, as now, but labelled "not reviewed".
 
 ## User Stories
 
-### US1 — CONFIRMED means the same in every slit (P1)
-As the reducer I want CONFIRMED, which decides what is extracted without review, to be supported by both what we know of the noise
-and the source itself, not by how many other sources share the slit.
+### US1 — The steps are clear (P1)
+As a reducer new to the pipeline I want to know what to do next at every point, without reading the documentation.
 
-**Independent Test (constitution V)**: injection-recovery, single-frame mode, in (a) synthetic frames with a column pattern and
-(b) real frames at empty positions, with 0, 2 and 6 added sources. A/B mode: the joint search does not run there, so the test is
-that results are unchanged.
+| Step | The reducer | The pipeline |
+|---|---|---|
+| 1. Reduce | runs one command on a night | lists and flags candidates; extracts CONFIRMED ones, labelled "not reviewed" |
+| 2. Open | opens the one page named at the end of the run | shows every frame with the number of undecided candidates |
+| 3. Mark | marks each candidate real, not real, same as another, or unsure; saves | shows how many are left |
+| 4. Apply | runs the one command shown on the page | extracts what was marked real, removes what was not, labels the frame "reviewed" |
 
-1. **Given** the two marked frames, **When** they are reduced without decisions, **Then** every real object is CONFIRMED and no
-   candidate marked not real is.
-2. **Given** the same frames with other sources injected, **When** they are searched, **Then** the real objects stay CONFIRMED.
-3. **Given** a candidate that loses CONFIRMED, **Then** it is still listed, with the reason.
+The run never stops to wait for an answer, so many nights can be reduced in one go and reviewed later.
+
+**Independent Test**: a synthetic night with two frames, one crowded (injection-recovery, sources from S/N_opt 30 to 250). Follow
+only the instructions printed by the pipeline and the page, from step 1 to 4, and compare the spectra with the injected sources.
+
+1. **Given** undecided candidates, **When** a run ends, **Then** its last lines give the number per frame, the page to open and
+   the next command.
+2. **Given** a strong candidate that was not extracted, **Then** it is at the top of the page, marked "not extracted, please check".
+3. **Given** a frame without review, **Then** its spectra say so in the header.
+4. **Given** saved marks, **When** the command of step 4 is run, **Then** nothing else needs to be run by hand.
 
 ### US2 — Defective columns (P1)
 As the reducer I want to see that a candidate sits on a detector defect.
@@ -91,24 +106,35 @@ As the reducer I want to know that scattered or halo light from a star may expla
 
 **Independent Test**: one synthetic sky with stars at known distances from the slit, read through each image source of 003/US3.
 
+A bright star is a source that (i) has the shape of the PSF outside its core and (ii) has several connected saturated pixels in the
+core. Survey coadds do not keep saturated pixels at the highest value: the star beside candidate 745 has a flat core at 9–12 with
+sharp edges, while the same image reaches 62 elsewhere. So the check must recognise the flat core, or use a saturation mask or
+header level if the image has one. Comparing pixels with the image maximum would miss this star.
+
 1. **Given** an image with WCS or a matched slit, **When** a bright star lies near a candidate's position, **Then** the candidate
-   carries `bright_star` with the distance and magnitude.
-2. **Given** `image_source: none`, or an ambiguous slit match, **Then** the page says "not checked", never "no bright star".
+   carries `bright_star` with the distance and the number of saturated pixels.
+2. **Given** a bright galaxy, or a star that is not saturated, **Then** no candidate is flagged because of it.
+3. **Given** `image_source: none`, or an ambiguous slit match, **Then** the page says "not checked", never "no bright star".
 
 ## Edge Cases
 
 - No flat, or a flat saturated at the column: defect check "not checked".
-- A real source on a defect and beside a star: two flags, still listed, never lowered in rank.
-- The only sources in the slit are faint: CONFIRMED must not need a bright trace.
+- A real source on a defect and beside a star: two flags, still listed, never moved down the page.
+- A frame with no candidates, or with nothing CONFIRMED: the page and the last lines still say what happened.
+- Marks saved for one frame of a night, or for only some of its candidates: apply those, and say what is left.
 - A straight source (no drift) looks like a column defect. The joint search is weak there (5 of 8 listed at S/N_opt 20).
 - `same` points to a candidate that is itself rejected, missing, or marked `same`: stop with a clear message.
 
 ## Requirements
 
-- **FR-001** CONFIRMED in single-frame mode MUST use evidence that does not depend on the other sources in the slit. The rule is
-  chosen in plan.md by comparing at least the four rules above against the Success Criteria.
+- **FR-001** Every run MUST end by stating, per frame, how many candidates are undecided, which page to open and which command comes
+  next. One page per night MUST link all frames.
+- **FR-001a** One command MUST apply saved marks and update the spectra.
+- **FR-001b** Products MUST state whether their frame was reviewed, not reviewed, or partly reviewed.
+- **FR-001c** Candidates that were not extracted MUST be ordered by joint z where it exists, because main-search z drops in a
+  crowded slit.
 - **FR-002** Every candidate listed before this feature MUST still be listed.
-- **FR-003** Flags MUST NOT change z, status, rank or extraction.
+- **FR-003** Flags MUST NOT change z, status, order or extraction.
 - **FR-004** Defective columns MUST be measured from the frame's own flat, not from a stored list of columns.
 - **FR-005** The defect and star checks MUST record "not checked" when their input is missing.
 - **FR-006** Decisions MUST accept `same` with the other object's column. Existing decision files MUST stay valid.
@@ -122,14 +148,15 @@ As the reducer I want to know that scattered or halo light from a star may expla
 
 ## Success Criteria
 
-- **SC-001** Truth: all 10 real candidates CONFIRMED, none of the 22 rejected ones. `unsure` and `same` rows are not scored.
-- **SC-002** Crowding: real objects CONFIRMED in ≥ 95% of the cases with six injected sources (now 26 of 60).
-- **SC-003** Completeness of CONFIRMED: ≥ 90% at S/N_opt 125 on real frames (now 4 of 24), and at no level lower than now. 002's
-  fast tier still passes.
-- **SC-004** False CONFIRMED: ≤ 0.1 per frame on synthetic frames with a column pattern and nothing injected (as 002/SC-004), and
-  every one on real frames with injections explained in the report.
-- **SC-005** Held-out frames: SC-001 repeated on a night not used to set any limit, marked by the observer *before* they see
-  flags or z. Until then the feature is labelled "tuned on one pointing".
+- **SC-001** Crowding: with six injected sources of S/N_opt ≥ 60, 100% of the injected and real sources are on the page (measured
+  before this spec: 72 of 72 and 60 of 60), and after perfect marks all of them are extracted.
+- **SC-002** Truth: applying the marks in `tests/fixtures/truth/` extracts the 10 real candidates, none of the 22 rejected ones, and
+  1293 only once.
+- **SC-003** Steps: the test of US1 passes using only printed commands. The observer completes one real night without help.
+- **SC-004** Bright stars: at least 95% of saturated synthetic stars found, none of the galaxies or unsaturated stars, through
+  every image source that can carry the information. The star beside 745 is found.
+- **SC-005** Held-out nights: completeness by injection, and flags against the observer's marks, on nights that were not used to set
+  any limit. The observer marks some frames with flags and z hidden. Until then: "tuned on one pointing".
 - **SC-006** No loss: 100% of injected sources listed before are still listed, including those on defects and beside stars.
 - **SC-007** Flags on real sources: share of injected sources carrying `defective_column` reported (expected about 17%). No pass
   level is set.
@@ -137,12 +164,13 @@ As the reducer I want to know that scattered or halo light from a star may expla
 
 ## Gates before the plan (constitution)
 
-- [ ] Observer approves this spec and answers Q-OPEN-1 to 3
-- [ ] Upstream check: how PypeIt and pyKOSMOS treat bad columns, bright-star masks and close pairs → research.md §0
-- [ ] Reference notebooks and `resources/` consulted
+- [x] Observer answered the open questions of draft 1 (2026-12-30)
+- [x] Observer approves draft 2 (2026-12-31)
+- [x] Upstream check: how PypeIt and pyKOSMOS treat bad columns, bright-star masks and close pairs → research.md §0
+- [x] Reference notebooks and `resources/` consulted → research.md §1
 - [ ] A test for each Success Criterion written and failing before the code (003 did this the wrong way round)
 
 ## Out of scope
 
-Deciding real or not real automatically; correcting the flat at defects (003/T020); sky-line residuals (003/T019); coadding frames
+Redefining CONFIRMED; deciding real or not real automatically; correcting the flat at defects (003/T020); sky-line residuals (003/T019); coadding frames
 to settle 1172; A/B mode; line-only candidates.

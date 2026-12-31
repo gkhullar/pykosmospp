@@ -5,6 +5,13 @@ All notable changes to the pyKOSMOS Spectral Reduction Pipeline will be document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - planned
+
+Everything from 2026-12-30 on, starting with feature 004 and tests on many nights.
+
+### Specified, not implemented
+- 004 candidate evidence (spec approved, plan written: `specs/004-candidate-evidence/`): clear review steps, warnings for defective columns and bright stars, "same as another object"
+
 ## [0.3.0] - in development
 
 ### Added

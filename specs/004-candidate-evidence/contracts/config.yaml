@@ -1,0 +1,10 @@
+# To be added to config/kosmos_defaults.yaml. All are KOSMOS extensions.
+# The limits are starting values from two frames of one pointing.
+evidence:
+  enabled: true
+  defect_depth: 0.03       # dip of the flat response below its surroundings
+  defect_distance: 8.0     # px between track and defect
+  defect_share: 0.5        # share of rows within that distance
+  overlap_share: 0.3       # share of rows where two tracks are closer than their mean FWHM
+  star_min_pixels: 4       # connected saturated pixels ("several", spec US4)
+  star_radius: 11.0        # arcsec between candidate and star
