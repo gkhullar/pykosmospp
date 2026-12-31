@@ -1,6 +1,6 @@
 # Feature Specification: Stack First, Then Search and Review
 
-**Feature**: `006-stacked-review` · **Created**: 2026-12-31 · **Status**: DRAFT, waits for the observer · **Target**: v0.6 ·
+**Feature**: `006-stacked-review` · **Created**: 2026-12-31 · **Status**: Approved by the observer 2026-12-31; plan not written yet · **Target**: v0.6 ·
 **Constitution**: v1.2.1 · **Builds on**: 003, 004
 **Input (user)**: "each individual frame is too faint, therefore we need to stack. if dithering is happening, then the stacking has to
 be ABBA pattern, etc. how do we run this detection algorithm/manual real/unreal check AFTER stacking as well?" / "some white
@@ -91,15 +91,16 @@ As the observer I want one page per stack, marked exactly like the page of a fra
 ## Open questions for the observer
 
 1. For the target with the offset across the slit: are both strips wanted, and was the slit meant to lie at `OBJANGLE` + 90°?
+   Unknown to the observer for now (2026-12-31). Not blocking: strips are stacked separately (FR-002) from the header positions.
 2. Is one page per strip acceptable, instead of one page per target?
 
 ## Gates before the plan (constitution)
 
-- [ ] Observer approves this spec
+- [x] Observer approves this spec (2026-12-31)
 - [ ] Upstream check: PypeIt 2D coaddition (`pypeit_coadd_2dspec`) and `pypeit_coadd_1dspec`; pyKOSMOS
 - [ ] Reference notebooks and `resources/` consulted
 - [ ] A failing test for each Success Criterion before the code
-- [ ] 004/T025 finished, because the target that needs stacking belongs to a held-out night
+- [x] 004/T025 finished (2026-12-31), because the target that needs stacking belongs to a held-out night
 
 ## Out of scope
 

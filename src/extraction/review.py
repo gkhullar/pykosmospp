@@ -66,10 +66,10 @@ def build_candidates(fo, joint: Optional[JointResult], n_rows: int, tolerance: f
 
 def candidate_table(rows: List[dict]) -> Table:
     """Review table; the track is stored as Legendre coefficients over the whole frame."""
-    numbers = ("same_as", "defect_col", "defect_depth", "overlap_with", "overlap_share")
+    numbers = ("z_image", "same_as", "defect_col", "defect_depth", "overlap_with", "overlap_share")
     names = ("column", "found_by", "status", "z_loop", "z_joint", "n_negative", "fwhm", "extracted", "decision", "note",
-             *numbers, "flags", "not_checked", "track")
-    rows = [dict(dict.fromkeys(numbers, np.nan), **dict(dict(not_checked=[]), **r)) for r in rows]
+             *numbers, "flags", "not_checked", "target", "track")
+    rows = [dict(dict.fromkeys(numbers, np.nan), **dict(dict(not_checked=[], target=""), **r)) for r in rows]
     out = {k: [] for k in names}
     for r in rows:
         n = r["track"].size
@@ -77,8 +77,8 @@ def candidate_table(rows: List[dict]) -> Table:
         for k in names:
             out[k].append(coeffs if k == "track" else ",".join(r[k]) if k in ("flags", "not_checked") else r[k])
     t = Table(out, names=names) if rows else Table(names=names[:-1], dtype=[float, "U5", "U9", float, float, int, float, bool,
-                                                                           "U8", "U80", *[float] * len(numbers), "U80", "U80"])
-    for k in ("column", "z_loop", "z_joint", "fwhm"):
+                                                                           "U8", "U80", *[float] * len(numbers), "U80", "U80", "U9"])
+    for k in ("column", "z_loop", "z_joint", "z_image", "fwhm"):
         t[k].info.format = ".1f"
     return t
 
@@ -106,6 +106,8 @@ def read_decisions(path) -> List[dict]:
             if d not in DECISIONS:
                 raise ValueError(f"{path}: decision '{r['decision']}' is not one of {', '.join(DECISIONS)}")
             out.append(dict(column=float(r["column"]), decision=d, note=(r.get("note") or "").strip()))
+            if (r.get("target") or "").strip():                      # clicked on the image
+                out[-1].update(target=r["target"].strip(), **{k: float(r[k]) for k in ("ra", "dec") if (r.get(k) or "").strip()})
             if d == "same":
                 if not (r.get("same_as") or "").strip():
                     raise ValueError(f"{path}: 'same' at column {r['column']} needs the other object's column in 'same_as'")
@@ -117,7 +119,7 @@ def write_decisions(path, decisions: List[dict], date_obs: str = "") -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, ["column", "decision", "same_as", "note", "date_obs"], restval="", extrasaction="ignore")
+        w = csv.DictWriter(fh, ["column", "decision", "same_as", "note", "date_obs", "target", "ra", "dec"], restval="", extrasaction="ignore")
         w.writeheader()
         for d in sorted(decisions, key=lambda d: d["column"]):
             w.writerow(dict(d, same_as="" if d.get("same_as") is None else d["same_as"], date_obs=date_obs))
@@ -135,7 +137,7 @@ def apply_decisions(rows: List[dict], decisions: List[dict]) -> List[dict]:
         near = [r for r in rows if abs(r["column"] - d["column"]) <= MATCH_TOLERANCE]
         if near:
             min(near, key=lambda r: abs(r["column"] - d["column"])).update(
-                decision=d["decision"], note=d["note"], same_as=np.nan if d.get("same_as") is None else d["same_as"])
+                decision=d["decision"], note=d["note"], same_as=np.nan if d.get("same_as") is None else d["same_as"], target=d.get("target", ""))
         else:
             unmatched.append(d)
     return unmatched
@@ -225,7 +227,7 @@ def traces_to_extract(default: List[Trace], rows: List[dict]) -> List[Trace]:
         t = r["trace"]
         if t is None:
             n = r["track"].size
-            t = Trace(1 + max((k.trace_id for k in kept), default=-1), r["track"], np.arange(n), float(np.nanmax([r["z_loop"], r["z_joint"]])),
+            t = Trace(1 + max((k.trace_id for k in kept), default=-1), r["track"], np.arange(n), float(np.nanmax([0.0, r["z_loop"], r["z_joint"], r.get("z_image", np.nan)])),
                       trace_method="joint", fwhm=r["fwhm"], user_selected=True)
         t.status, t.user_selected, r["extracted"] = "REVIEWED", True, True
         kept.append(t)

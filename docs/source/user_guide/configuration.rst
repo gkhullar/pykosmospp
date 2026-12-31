@@ -83,6 +83,21 @@ Copy the whole of ``config/kosmos_defaults.yaml``, edit it, and pass it with ``-
    * - ``evidence.star_radius``
      - 11
      - Warn within this distance (arcsec) of a saturated star in the image
+   * - ``image_candidates.enabled``
+     - true
+     - List objects that the image shows on the slit (:ref:`details <image_candidates>`)
+   * - ``image_candidates.min_expected_z``
+     - 3.0
+     - List an image object if it should reach this significance
+   * - ``image_candidates.companion_share``
+     - 0.25
+     - Always list a neighbour (within 40 pixels) at least this bright compared with a detected object
+   * - ``image_candidates.max_shift``
+     - 15
+     - Largest common correction of the predicted columns (pixels)
+   * - ``image_candidates.star_radius``
+     - 11
+     - Ignore image peaks within this distance (arcsec) of a saturated star
    * - ``identify.image_source``
      - none
      - ``none``, ``legacy``, ``file`` or ``directory`` (:ref:`image_sources`)

@@ -1,282 +1,103 @@
 """
-Integration tests for pipeline and CLI.
+Integration tests for the pipeline and the command line (001 T060, T061).
 
-Tests T060-T061: PipelineRunner workflow, CLI integration
+The night is synthetic (tests/fixtures/synthetic_data.py). A complete reduction of it is checked in
+tests/integration/test_pipeline_e2e.py; here is everything that does not need one.
 """
 
-import pytest
-import numpy as np
-from pathlib import Path
-import tempfile
 import shutil
-from astropy.io import fits
-from astropy.nddata import CCDData
-import astropy.units as u
 
-from src.pipeline import PipelineRunner, CriticalPipelineError
-from src.cli import main, cmd_calibrate, cmd_reduce
+import numpy as np
+import pytest
+from astropy.io import fits
+
+from src.cli import EXIT_MISSING_CALIBRATIONS, EXIT_SUCCESS, main
 from src.models import ObservationSet
-import argparse
+from src.pipeline import CriticalPipelineError, PipelineRunner
+from tests.fixtures.synthetic_data import KOSMOS_BIAS_LEVEL, KOSMOS_SHAPE, generate_test_dataset
+
+
+@pytest.fixture(scope="module")
+def night(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("night")
+    generate_test_dataset(folder, seed=10)
+    return folder
 
 
 @pytest.fixture
-def mock_observation_directory(tmp_path):
-    """
-    Create mock FITS files for testing pipeline.
-    
-    Creates a temporary directory with:
-    - 3 bias frames
-    - 3 flat frames
-    - 1 arc frame with simple emission lines
-    - 1 science frame
-    """
-    data_dir = tmp_path / "mock_observations"
-    data_dir.mkdir()
-    
-    # Create bias frames
-    for i in range(3):
-        bias_data = np.random.normal(100, 5, (512, 512))
-        hdr = fits.Header()
-        hdr['OBSTYPE'] = 'BIAS'
-        hdr['IMAGETYP'] = 'BIAS'
-        hdr['EXPTIME'] = 0.0
-        
-        hdu = fits.PrimaryHDU(data=bias_data.astype(np.float32), header=hdr)
-        hdu.writeto(data_dir / f"bias_{i:03d}.fits", overwrite=True)
-    
-    # Create flat frames
-    for i in range(3):
-        flat_data = np.random.normal(30000, 1000, (512, 512))
-        hdr = fits.Header()
-        hdr['OBSTYPE'] = 'FLAT'
-        hdr['IMAGETYP'] = 'FLAT'
-        hdr['EXPTIME'] = 10.0
-        
-        hdu = fits.PrimaryHDU(data=flat_data.astype(np.float32), header=hdr)
-        hdu.writeto(data_dir / f"flat_{i:03d}.fits", overwrite=True)
-    
-    # Create arc frame with simple emission lines
-    arc_data = np.random.normal(100, 10, (512, 512))
-    # Add some artificial emission lines at known positions
-    for line_pos in [100, 200, 300, 400]:
-        arc_data[:, line_pos-2:line_pos+2] += 1000
-    
-    hdr = fits.Header()
-    hdr['OBSTYPE'] = 'ARC'
-    hdr['IMAGETYP'] = 'COMP'
-    hdr['EXPTIME'] = 5.0
-    
-    hdu = fits.PrimaryHDU(data=arc_data.astype(np.float32), header=hdr)
-    hdu.writeto(data_dir / "arc_001.fits", overwrite=True)
-    
-    # Create science frame with artificial trace
-    science_data = np.random.normal(100, 10, (512, 512))
-    # Add a simple trace (Gaussian profile)
-    trace_center = 256
-    for col in range(512):
-        for row in range(512):
-            profile = 500 * np.exp(-0.5 * ((row - trace_center) / 3.0)**2)
-            science_data[row, col] += profile
-    
-    hdr = fits.Header()
-    hdr['OBSTYPE'] = 'OBJECT'
-    hdr['IMAGETYP'] = 'OBJECT'
-    hdr['OBJECT'] = 'TEST_GALAXY'
-    hdr['EXPTIME'] = 300.0
-    
-    hdu = fits.PrimaryHDU(data=science_data.astype(np.float32), header=hdr)
-    hdu.writeto(data_dir / "science_001.fits", overwrite=True)
-    
-    return data_dir
+def without_bias(night, tmp_path):
+    """The same night without its bias frames."""
+    folder = tmp_path / "incomplete"
+    folder.mkdir()
+    for sub in ("flats", "arcs", "science"):
+        (folder / sub).symlink_to(night / sub)
+    return folder
 
 
 class TestPipelineRunner:
-    """Integration tests for PipelineRunner (T060)"""
-    
-    def test_pipeline_initialization(self, mock_observation_directory, tmp_path):
-        """Test PipelineRunner initialization"""
-        output_dir = tmp_path / "output"
-        
-        runner = PipelineRunner(
-            input_dir=mock_observation_directory,
-            output_dir=output_dir
-        )
-        
-        assert runner.input_dir == mock_observation_directory
-        assert runner.output_dir == output_dir
-        assert runner.mode == 'batch'
-        assert output_dir.exists()
-        assert (output_dir / 'calibrations').exists()
-        assert (output_dir / 'reduced_2d').exists()
-        assert (output_dir / 'spectra_1d').exists()
-    
-    def test_pipeline_missing_calibrations(self, tmp_path):
-        """Test pipeline raises error with missing calibrations"""
-        # Create directory with no bias frames
-        data_dir = tmp_path / "incomplete"
-        data_dir.mkdir()
-        
-        # Only create flat frames
-        for i in range(3):
-            flat_data = np.random.normal(30000, 1000, (100, 100))
-            hdr = fits.Header()
-            hdr['OBSTYPE'] = 'FLAT'
-            hdr['IMAGETYP'] = 'FLAT'
-            
-            hdu = fits.PrimaryHDU(data=flat_data.astype(np.float32), header=hdr)
-            hdu.writeto(data_dir / f"flat_{i:03d}.fits", overwrite=True)
-        
-        output_dir = tmp_path / "output"
-        runner = PipelineRunner(data_dir, output_dir)
-        
-        with pytest.raises(CriticalPipelineError, match="No bias frames found"):
-            runner.run()
-    
-    @pytest.mark.slow
-    def test_pipeline_calibration_only(self, mock_observation_directory, tmp_path):
-        """Test pipeline can create calibrations"""
-        output_dir = tmp_path / "output"
-        
-        # Create observation set
-        obs_set = ObservationSet.from_directory(mock_observation_directory)
-        
-        assert len(obs_set.bias_frames) == 3
-        assert len(obs_set.flat_frames) == 3
-        assert len(obs_set.arc_frames) == 1
-        assert len(obs_set.science_frames) == 1
-    
-    @pytest.mark.slow
-    @pytest.mark.integration
-    def test_pipeline_end_to_end_mock(self, mock_observation_directory, tmp_path):
-        """Test complete pipeline run with mock data"""
-        output_dir = tmp_path / "output"
-        
-        # Note: This test will likely fail due to missing real line catalogs
-        # and synthetic data limitations, but tests the pipeline structure
-        runner = PipelineRunner(
-            input_dir=mock_observation_directory,
-            output_dir=output_dir,
-            mode='batch'
-        )
-        
-        try:
-            # Attempt to run pipeline
-            # Will likely fail at wavelength calibration with synthetic data
-            reduced_data_list = runner.run()
-            
-            # If it succeeds, verify outputs
-            if reduced_data_list:
-                assert len(reduced_data_list) > 0
-                assert (output_dir / 'spectra_1d').exists()
-                
-                # Check that 1D spectra were created
-                spectra_files = list((output_dir / 'spectra_1d').glob('*.fits'))
-                assert len(spectra_files) > 0
-        
-        except CriticalPipelineError as e:
-            # Expected with synthetic data - verify it's a known issue
-            error_msg = str(e).lower()
-            assert any(keyword in error_msg for keyword in 
-                      ['wavelength', 'calibration', 'line', 'catalog'])
+    """PipelineRunner (T060)"""
+
+    def test_pipeline_initialization(self, night, tmp_path):
+        runner = PipelineRunner(input_dir=night, output_dir=tmp_path / "output")
+        assert (runner.input_dir, runner.output_dir, runner.mode) == (night, tmp_path / "output", 'batch')
+        for sub in ('calibrations', 'reduced_2d', 'spectra_1d'):
+            assert (tmp_path / "output" / sub).is_dir()
+
+    def test_pipeline_missing_calibrations(self, without_bias, tmp_path):
+        with pytest.raises(CriticalPipelineError, match="0 bias frames found"):
+            PipelineRunner(without_bias, tmp_path / "output").run()
+
+    def test_pipeline_wrong_setup(self, night, tmp_path):
+        """Frames of a set-up that was never tested are refused, not reduced badly."""
+        folder = tmp_path / "other"
+        shutil.copytree(night / "arcs", folder / "arcs")
+        for sub in ("biases", "flats", "science"):
+            (folder / sub).symlink_to(night / sub)
+        fits.setval(next((folder / "arcs").glob("*.fits")), "SLIT", value="0.86-high")
+        with pytest.raises(CriticalPipelineError, match="0.86-high"):
+            PipelineRunner(folder, tmp_path / "output").run()
+
+    def test_observation_set(self, night):
+        """Every frame is found and read, with the measured detector values."""
+        obs_set = ObservationSet.from_directory(night)
+        counts = [len(getattr(obs_set, k + "_frames")) for k in ("bias", "flat", "arc", "science")]
+        assert counts == [10, 3, 1, 1]
+        assert obs_set.target_name == "synthetic"
+        assert obs_set.science_frames[0].gain == 0.6
+        assert obs_set.validate_completeness()
 
 
 class TestCLI:
-    """Integration tests for CLI (T061)"""
-    
+    """Command line (T061)"""
+
     def test_cli_help(self, capsys):
-        """Test CLI help message"""
         with pytest.raises(SystemExit) as exc_info:
-            import sys
-            sys.argv = ['kosmos-reduce', '--help']
-            main()
-        
+            main(['--help'])
         assert exc_info.value.code == 0
-    
-    def test_cli_calibrate_command(self, mock_observation_directory, tmp_path):
-        """Test CLI calibrate subcommand"""
-        output_dir = tmp_path / "calibrations"
-        
-        # Create argparse namespace manually
-        args = argparse.Namespace(
-            input_dir=mock_observation_directory,
-            output_dir=output_dir,
-            verbose=False,
-            log_file=None
-        )
-        
-        exit_code = cmd_calibrate(args)
-        
-        # Should succeed in creating calibrations
-        assert exit_code == 0
-        assert (output_dir / 'calibrations' / 'master_bias.fits').exists()
-        assert (output_dir / 'calibrations' / 'master_flat.fits').exists()
-    
-    def test_cli_validate_only(self, mock_observation_directory, tmp_path):
-        """Test CLI validate-only mode"""
-        output_dir = tmp_path / "output"
-        
-        args = argparse.Namespace(
-            input_dir=mock_observation_directory,
-            output_dir=output_dir,
-            config=None,
-            mode='batch',
-            verbose=False,
-            log_file=None,
-            validate_only=True,
-            max_traces=None
-        )
-        
-        exit_code = cmd_reduce(args)
-        
-        # Should succeed in validation
-        assert exit_code == 0
-    
-    def test_cli_missing_calibrations_exit_code(self, tmp_path):
-        """Test CLI returns correct exit code for missing calibrations"""
-        # Create empty directory
-        data_dir = tmp_path / "empty"
-        data_dir.mkdir()
-        output_dir = tmp_path / "output"
-        
-        args = argparse.Namespace(
-            input_dir=data_dir,
-            output_dir=output_dir,
-            config=None,
-            mode='batch',
-            verbose=False,
-            log_file=None,
-            validate_only=False,
-            max_traces=None
-        )
-        
-        exit_code = cmd_reduce(args)
-        
-        # Should return exit code 1 for missing calibrations
-        assert exit_code == 1
-    
-    @pytest.mark.slow
-    @pytest.mark.integration
-    def test_cli_full_reduction(self, mock_observation_directory, tmp_path):
-        """Test full CLI reduction workflow"""
-        output_dir = tmp_path / "reduced"
-        
-        args = argparse.Namespace(
-            input_dir=mock_observation_directory,
-            output_dir=output_dir,
-            config=None,
-            mode='batch',
-            verbose=True,
-            log_file=tmp_path / "pipeline.log",
-            validate_only=False,
-            max_traces=3
-        )
-        
-        # Note: Will likely fail with synthetic data
-        exit_code = cmd_reduce(args)
-        
-        # Check that log file was created
-        assert (tmp_path / "pipeline.log").exists()
-        
-        # Exit code will depend on whether wavelength calibration succeeds
-        # For synthetic data, expect failure (exit code != 0)
-        # But pipeline structure should be intact
+        assert "calibrate" in capsys.readouterr().out
+
+    def test_cli_calibrate_command(self, night, tmp_path):
+        """Both masters are written on the full detector and name their input; a second run replaces them."""
+        for _ in range(2):
+            assert main(['calibrate', str(night), '--output-dir', str(tmp_path)]) == EXIT_SUCCESS
+        with fits.open(tmp_path / 'calibrations' / 'master_bias.fits') as f:
+            assert f[0].data.shape == KOSMOS_SHAPE
+            assert abs(np.median(f[0].data) - KOSMOS_BIAS_LEVEL) < 1
+            assert "bias.0001.fits" in str(f[0].header["HISTORY"]).replace("\n", "")
+        with fits.open(tmp_path / 'calibrations' / 'master_flat.fits') as f:
+            assert f[0].data.shape == KOSMOS_SHAPE
+            assert abs(np.median(f[0].data[1000:3000, 600:1500]) - 1) < 0.1
+            assert "flat.0011.fits" in str(f[0].header["HISTORY"]).replace("\n", "")
+
+    def test_cli_validate_only(self, night, without_bias, tmp_path):
+        """Says whether the night is complete, and reduces nothing."""
+        options = ['--output-dir', str(tmp_path / "out"), '--validate-only']
+        assert main([str(night), *options]) == EXIT_SUCCESS
+        assert main([str(without_bias), *options]) == EXIT_MISSING_CALIBRATIONS
+        assert not list((tmp_path / "out").rglob("*.fits"))
+
+    def test_cli_missing_calibrations_exit_code(self, without_bias, tmp_path):
+        (tmp_path / "empty").mkdir()
+        for folder in (tmp_path / "empty", without_bias):
+            assert main([str(folder), '--output-dir', str(tmp_path / "out")]) == EXIT_MISSING_CALIBRATIONS
+            assert main(['calibrate', str(folder), '--output-dir', str(tmp_path / "out")]) == EXIT_MISSING_CALIBRATIONS

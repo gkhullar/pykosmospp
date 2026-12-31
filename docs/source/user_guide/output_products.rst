@@ -95,6 +95,10 @@ Header keywords
      - Median signal-to-noise per pixel
    * - ``REVIEW``
      - Your decision about the object (``real``, ``unsure``), or empty
+   * - ``TARGET``
+     - ``primary`` or ``secondary``, if you clicked the object on the image
+   * - ``JOINTFIT``
+     - Columns of the neighbours fitted together with this object
    * - ``PIPEVER``
      - Version of this pipeline
    * - ``FIELDRA``, ``FIELDDEC``
@@ -116,7 +120,7 @@ significance ``z``, detection channel and position ``x_mid``.
 
 ``review/<frame>_candidates.ecsv`` is the list to review: the positive continuum traces of both searches. ``z_loop`` and
 ``z_joint`` are the significances in the main and the joint search. ``n_negative`` is the number of negative peaks in the
-same frame that are at least as strong. ``track`` holds the Legendre coefficients of the trace. ``flags`` lists the warnings and
+same frame that are at least as strong. ``z_image`` is the significance at a place given by the image, ``target`` your label. ``track`` holds the Legendre coefficients of the trace. ``flags`` lists the warnings and
 ``not_checked`` the checks that were impossible, for example the star check without an image. Warnings never remove a candidate.
 
 Two header keywords describe the frame: ``REVSTAT`` (``none``, ``partial`` or ``complete`` review) and ``WARMDET`` (true if a warm

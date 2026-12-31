@@ -22,6 +22,7 @@ from .extraction.findobj_loop import find_objects_single
 from .extraction.findobj_types import FindObjConfig
 from .extraction.object_spectra import ObjectSpectrum, extract_object, select_traces
 from .extraction.evidence import add_evidence, flat_defects
+from .extraction.image_candidates import DEFAULTS, add_image_candidates, add_targets, extract_groups, group_trace
 from .extraction.review import (apply_decisions, build_candidates, candidate_table, check_same, decisions_path, read_decisions,
                                 review_state, run_joint_search, traces_to_extract)
 from .io.config import load_config
@@ -65,6 +66,7 @@ class FrameResult:
     detector: Dict = field(default_factory=dict)           # state of the detector, for the headers
     joint: object = None
     candidates: List[dict] = field(default_factory=list)   # union of both searches, for review
+    slit: object = None                                    # placement of the slit on the image
 
 
 class PipelineRunner:
@@ -250,13 +252,18 @@ class PipelineRunner:
         # A second search for faint sources, and the decisions a person has made about the list (003)
         joint = run_joint_search(frame, mask, flat.geometry, fo, self.config)
         rows = build_candidates(fo, joint, frame.data.shape[0])
-        for d in apply_decisions(rows, read_decisions(decisions_path(self.output_dir, name))):
+        residual, model_var = frame.data - fo.sky.model, frame.model_variance(fo.sky.model)
+        result.slit = self._image_step(name, fits.getheader(path), rows, fo, residual, model_var, mask)
+        unmatched = apply_decisions(rows, read_decisions(decisions_path(self.output_dir, name)))
+        for d in add_targets(rows, unmatched, *frame.data.shape):
             logger.warning(f"{name}: the decision about column {d['column']:.0f} matches no candidate and is ignored")
         try:
             check_same(rows)
         except ValueError as exc:
             raise CriticalPipelineError(f"{name}: {exc}") from exc
         if (self.config.get('evidence') or {}).get('enabled'):
+            for r in rows:
+                r['amplifier_joint'] = frame.data.shape[1] / 2
             add_evidence(rows, self._defects, self.config['evidence'])
         for r in rows:
             if r['decision'] == 'same' and not any(q['decision'] == 'real' or (q['trace'] is not None and q['status'] == 'CONFIRMED')
@@ -267,17 +274,29 @@ class PipelineRunner:
         traces = traces_to_extract(select_traces(fo.traces, fo.candidates, min_z=ext['min_z']), rows)
         self._remove_rejected(name, rows)
         result.files.append(self.output_dir / 'review' / f"{name}_candidates.ecsv")
-        candidate_table(rows).write(result.files[-1], overwrite=True)
+        table = candidate_table(rows)
+        if result.slit is not None:
+            table.meta['slit'] = {k: v.item() if hasattr(v, 'item') else v for k, v in vars(result.slit).items()}
+        table.write(result.files[-1], overwrite=True)
         logger.info(f"{fo.status}: {len(traces)} continuum objects to extract, {len(rows)} candidates to review "
                     f"({sum(r['found_by'] == 'joint' for r in rows)} only in the joint search)")
         if not traces:
             logger.warning(f"{name}: nothing extracted (best z={fo.best_z:.1f} at column {fo.best_x:.0f})")
+        groups = extract_groups(rows, residual, model_var, mask, reach=ext['aperture_width'])
+        parts = {}
+        for r in (r for r in rows if id(r) in groups):
+            t = min(traces, key=lambda t: abs(t.x_at(frame.data.shape[0] // 2) - r['column']))
+            parts[id(t)] = groups[id(r)]
+            group_trace(t, groups[id(r)])
         for t in traces:
             others = [o for o in traces if o is not t]
             obj = extract_object(frame, fo.sky.model, mask, t, others, arc,
-                                 aperture_width=ext['aperture_width'], arc_order=self.config['wavelength']['poly_order'])
+                                 aperture_width=ext['aperture_width'], arc_order=self.config['wavelength']['poly_order'],
+                                 joint=parts.get(id(t)))
             near = [r for r in rows if r['extracted'] and abs(r['column'] - obj.meta['TRCX']) <= 6 and r['decision']]
             obj.table.meta['REVIEW'] = obj.meta['REVIEW'] = near[0]['decision'] if near else ''
+            if near and near[0].get('target'):
+                obj.table.meta['TARGET'] = obj.meta['TARGET'] = near[0]['target']
             result.spectra.append(obj)
             logger.info(f"  column {obj.meta['TRCX']:.0f}: z={obj.meta['TRCZ']}, median S/N/px={obj.meta['MEDSNR']}, "
                         f"FWHM={obj.meta['PROFFWHM']} px, arc RMS={obj.meta['WAVERMS']} A, "
@@ -287,12 +306,42 @@ class PipelineRunner:
             self._review(result)
         return result
 
+    def _image_step(self, name, head, rows, fo, residual, variance, mask):
+        """Place the slit on the image and add the objects it shows (007). Never stops the reduction."""
+        from .quality.field_image import load_field_image
+        from .quality.slit_identify import header_slit_pa, place_slit
+        cfg = dict(DEFAULTS, **(self.config.get('image_candidates') or {}))
+        if not cfg['enabled']:
+            return None
+        try:
+            field_image = load_field_image(self.config.get('identify') or {}, dict(FIELDRA=str(head.get('RA', '')), FIELDDEC=str(head.get('DEC', ''))),
+                                           self.output_dir / 'images')
+            if field_image is None:
+                return None
+            best = max((t for t in fo.traces if t.channel == 'continuum' and t.sign > 0 and t.status == 'CONFIRMED'),
+                       key=lambda t: t.snr_estimate, default=None)
+            slit = place_slit(residual, mask.astype(float), fo.sky.model, None if best is None else best.spatial_positions, field_image,
+                              header_slit_pa(head), name)
+            if not (slit.secure or slit.from_header):
+                return None
+            return add_image_candidates(rows, field_image, slit, residual, variance, mask, self._defects, cfg)
+        except (OSError, ValueError) as exc:
+            logger.warning(f"{name}: no candidates from the image ({exc})")
+            return None
+
     def _remove_rejected(self, name: str, rows) -> None:
         """Delete spectra of an earlier reduction whose object was since judged not real."""
         gone = [r['column'] for r in rows if r['decision'] in ('not_real', 'same')]
         for f in (self.output_dir / 'spectra_1d').glob(f"{name}_x*.fits"):
             if any(abs(fits.getval(f, 'TRCX', ext=1) - c) <= 6 for c in gone):
                 logger.info(f"Removing {f.name}: judged not real")
+                f.unlink()
+
+    def _remove_outdated(self, name: str, current) -> None:
+        """Delete spectra of this frame that the present run did not write; the folder must show one reduction, not two."""
+        for f in (self.output_dir / 'spectra_1d').glob(f"{name}_x*.fits"):
+            if f not in current:
+                logger.info(f"Removing {f.name}: from an earlier reduction of this frame")
                 f.unlink()
 
     def _review(self, result: FrameResult) -> None:
@@ -323,6 +372,7 @@ class PipelineRunner:
             obj.table.meta.update(prov)
             obj.table.write(out, overwrite=True)
             result.files.append(out)
+        self._remove_outdated(name, set(result.files))
         out = self.output_dir / 'reduced_2d' / f"{name}_skysub.fits"
         hdr = fits.Header({k: v for k, v in prov.items()})
         fits.HDUList([fits.PrimaryHDU(header=hdr),

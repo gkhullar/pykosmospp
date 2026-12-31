@@ -37,6 +37,7 @@ Azalee Bostroem and Erin Howard, and uses its arc line lists, extinction curves 
    :caption: Tutorials
    :hidden:
 
+   tutorials/review
    tutorials/interactive_tutorial
 
 .. toctree::

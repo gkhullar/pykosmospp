@@ -114,7 +114,7 @@ def create_master_flat(flat_frames: List[FlatFrame],
         'sigma_clip': sigma,
         'normalization_value': normalization_value,
         'normalization_region': normalization_region,
-        'combine_method': 'sigma_clipped_median',
+        'method': 'sigma_clipped_median',
     }
     
     # Create MasterFlat object

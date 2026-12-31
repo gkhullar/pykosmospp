@@ -61,23 +61,28 @@ def local_background(residual, mask, trace, others, *, inner: float = 14.0, oute
 
 
 def extract_object(frame, sky, mask, trace, others, arc, *, aperture_width: int = 24, arc_order: int = 5, arc_frame=None,
-                   template: Tuple[str, str] = ("Red", "2.0-low"), binning: Tuple[int, int] = (1, 1)) -> ObjectSpectrum:
+                   joint: dict = None, template: Tuple[str, str] = ("Red", "2.0-low"), binning: Tuple[int, int] = (1, 1)) -> ObjectSpectrum:
     """Extract one object.
 
     frame : CalibratedFrame; sky : sky model (flat-fielded e-); arc : bias-subtracted
     arc (ADU), or a dict of one arc per group of lamps, ``{("Kr",): frame, ...}``. ``template`` is (arm, grating) of the
-    pyKOSMOS arc template. Lengths in detector pixels are converted with ``binning``. Flux is total electrons per spectral pixel in the exposure.
+    pyKOSMOS arc template. Lengths in detector pixels are converted with ``binning``. Flux is total electrons per spectral
+    pixel in the exposure.
+    joint : result of ``extract_groups`` for an object fitted together with its close neighbours.
     """
     bx, by = binning
     aperture_width, half = 2 * binned(aperture_width // 2, bx), binned(4, bx)
     residual = frame.data - sky
     bkg = local_background(residual, mask, trace, others, inner=binned(14.0, bx), outer=binned(60.0, bx),
                            smooth_rows=101 if by == 1 else binned(101, by) | 1)
-    obj = residual - bkg[:, None]
-    variance = frame.model_variance(sky, median_filter(np.where(mask, 0.0, obj), 5))
-    trace.fit_profile(obj, variance, aperture_width=aperture_width, mask=mask)
-    spec = extract_optimal(obj, variance, trace, aperture_width=aperture_width, mask=mask)
-    flux, err = spec.flux.value, spec.uncertainty.array
+    if joint is None:
+        obj = residual - bkg[:, None]
+        variance = frame.model_variance(sky, median_filter(np.where(mask, 0.0, obj), 5))
+        trace.fit_profile(obj, variance, aperture_width=aperture_width, mask=mask)
+        spec = extract_optimal(obj, variance, trace, aperture_width=aperture_width, mask=mask)
+        flux, err = spec.flux.value, spec.uncertainty.array
+    else:
+        flux, err = joint["flux"], joint["error"]
 
     arcs = arc if isinstance(arc, dict) else {("Ne", "Ar", "Kr"): arc}
     solution = fit_arc({k: extract_along_trace(a, trace.spatial_positions, half) for k, a in arcs.items()}, order=arc_order,
@@ -105,5 +110,7 @@ def extract_object(frame, sky, mask, trace, others, arc, *, aperture_width: int 
                 SKYNLIN=len(solution.sky_lines[0]), SKYORDER=solution.sky_order,
                 WAVEMIN=round(lo, 1), WAVEMAX=round(hi, 1),
                 WAVEREF="sky" if solution.sky_order >= 0 else "arc only", AIRVAC="air", FLUXCAL=False, MEDSNR=round(snr, 2))
+    if joint is not None:
+        meta["JOINTFIT"] = joint["others"]           # columns of the objects fitted at the same time
     t.meta.update(meta)
     return ObjectSpectrum(t, trace, solution, aperture_width, meta)

@@ -523,6 +523,44 @@ This delivers **core scientific capability** (automated reduction of faint galax
 
 ---
 
+## Phase 10: Test debt (2026-12-31)
+
+**Goal**: zero failures (constitution V, VII). 35 tests failed and 6 could not start since the skip markers were removed. None is skipped or
+deleted without a named replacement, and no limit was loosened.
+
+- [x] T200 `tests/fixtures/synthetic_data.py` follows constitution IV: rows spectral, KOSMOS headers and folders, measured gain and noise,
+  seeds, known wavelengths, traces and flux. It had the axes swapped, a gain of 1.4 and arc lines 4 pixels long
+- [x] T201 Errors in the code that the failing tests had hidden:
+  - `kosmos-reduce calibrate` always failed (the flat is returned with its edges); its flat now covers the whole detector, so it lines up with raw frames
+  - `CalibrationSet.apply_to_frame` always failed (`source_frames`), and counted the bias level as photons and the normalised flat as electrons
+  - `FlatFrame`, `ArcFrame` and `ScienceFrame` refused real frames whose `IMAGETYP` was left over from the exposure before; the lamps now decide
+  - `validate_calibrations` asked for 10000 to 50000 ADU in a flat normalised to 1, so no flat passed
+  - `--validate-only` ended with a traceback on an incomplete night, and asked for 2 flats where the pipeline needs 1
+  - `get_arc_template_name` returned a template that does not exist and ignored the KOSMOS keywords `SLIT` and `DISPERSR`
+  - `detect_arc_lines` compared every line with the brightest one, which hid the others, and took centroids on top of the background
+  - `plot_2d_spectrum`, `plot_extraction_profile` and `plot_sky_subtraction` had the axes swapped
+  - `method='mean'` was recorded in the provenance although the median was taken; it is now refused
+- [x] T202 Defaults of gain, read noise and saturation in `models.py`, `cosmic.py` and `io/fits.py` are the measured values. `KOSMOS_GAIN` and
+  `KOSMOS_READNOISE` in `conventions.py` keep 1.4 and 3.7 for the injection grids of 002, whose results were published with them
+- [x] T203 `tests/integration/test_pipeline_e2e.py` rewritten for the present products: the command line reduces one synthetic night, and positions,
+  flux, errors, wavelengths and cosmic rays are compared with what was put in
+- [x] T204 Tests of superseded behaviour, and what replaces them:
+
+| Removed | Why | Replaced by |
+|---|---|---|
+| `test_integration.py::test_pipeline_end_to_end_mock` | caught the error it should have reported (VII) | `test_pipeline_e2e.py`, whole module |
+| `test_integration.py::test_cli_full_reduction` | accepted any exit code | `test_pipeline_e2e.py::test_exit_code_and_log` |
+| `test_integration.py::test_pipeline_calibration_only` | only read frames | `test_integration.py::test_observation_set` |
+| `test_pipeline_e2e.py::test_pipeline_discovers_files` | same | `test_integration.py::test_observation_set` |
+| `test_pipeline_e2e.py::test_pipeline_end_to_end`, `test_quality_thresholds` | `ReducedData` and grades A to F are no longer written | `test_multiple_traces`, `test_flux_and_errors`, `test_wavelength_calibration_accuracy` in the same file |
+
+- [x] T205 Every random number in the tests has a seed
+
+T122 to T126 (quickstart scenarios) stay open: the quickstart still names a command `kosmos-generate-testdata` that was never written.
+`scripts/practice_night.py` does its work for scenario 1.
+
+---
+
 ## Validation Checkpoints
 
 After each phase, verify:

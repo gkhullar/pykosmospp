@@ -1,6 +1,6 @@
 # Feature Specification: Blue Grism, Centre Slit and 2×2 Binning
 
-**Feature**: `005-more-setups` · **Created**: 2026-12-31 · **Status**: DRAFT, waits for the observer · **Target**: v0.5 ·
+**Feature**: `005-more-setups` · **Created**: 2026-12-31 · **Status**: Approved by the observer 2026-12-31; plan not written yet · **Target**: v0.5 ·
 **Constitution**: v1.2.1 · **Builds on**: 002, 003, 004
 **Input (user)**: "yes please set these up -- what do you need from me relative to the red grism in terms of info, to extract these?"
 
@@ -107,15 +107,20 @@ As the observer I want the blue nights reduced and reviewed like the red ones.
 
 - Name against position → position (2026-12-31).
 - Dispersion, lamps, coverage → arcs and the guide; nothing needed from the observer.
+- Order-blocking filters → not used (observer, 2026-12-31; both filter wheels say `empty` in every frame of all nights). The guide pairs blue high
+  with GG-395, red low with GG-455 and red centre with OG-530. US3 scenario 1 therefore applies to **every** red frame, red low included. Size
+  of the effect not measured.
+- Blue nights → two on sky, 2026-01-18 (1×1) and 2026-01-20 (2×2). The arcs fit only the blue high template (correlation 0.84 and 0.83, next
+  best 0.15 and 0.16), and the 5577 Å sky line and object traces are where they should be. So one night can be held out and one used
+  for tuning.
 
 ## Open questions for the observer
 
-1. Were the order-blocking filters really out? All headers of these nights say `empty`.
-2. Is one of the blue nights 2026-01-18 or 2026-01-20 to be held out? Proposed: 2026-01-18, the 1×1 night.
+1. Is one of the blue nights 2026-01-18 or 2026-01-20 to be held out? Proposed: 2026-01-18, the 1×1 night.
 
 ## Gates before the plan (constitution)
 
-- [ ] Observer approves this spec
+- [x] Observer approves this spec (2026-12-31)
 - [ ] Upstream check: PypeIt and pyKOSMOS on blue KOSMOS data and binning
 - [ ] Reference notebooks and `resources/` consulted
 - [ ] A failing test for each Success Criterion before the code

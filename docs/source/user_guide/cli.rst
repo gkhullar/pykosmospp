@@ -75,7 +75,8 @@ It rewrites the review page and accepts the same image options. ``--blind`` hide
 apply
 =====
 
-Reduce again with the decisions saved on the review pages. Frames without decisions are left alone.
+Reduce again with the decisions and clicks saved on the review pages. Frames without decisions are left alone. Older spectra of the
+same frame are replaced.
 
 .. code-block:: bash
 

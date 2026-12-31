@@ -87,10 +87,13 @@ Which candidates are real?
 The list is meant to be **complete, not pure**: a false candidate costs a look, a missed source is lost. You decide.
 
 1. Reduce, and open ``review/index.html``. Each candidate of a frame has a strip of the 2D frame that follows
-   its own track, both significances, and warnings: *defective column*, *shares light*, *bright star*, *beside a negative peak*. If you chose an image
+   its own track, both significances, and warnings: *defective column*, *shares light*, *bright star*, *beside a negative peak*, *beside the amplifier joint*. If you chose an image
    (:ref:`image_sources`), the page also shows the sky at that position. A real source is a horizontal line along most of the
    strip.
 2. Mark candidates *real*, *not real*, *unsure*, or *same as* another one, and press **Save decisions** on each page.
+   With an image, you can also **click your targets** on the sky. The page gives position and detector column, and marks the candidate
+   there. A place without a candidate is extracted as a new object; a place off the slit is refused. A click 6 to 12 columns from a
+   candidate counts as that candidate until you press *No, a separate object*. Label each click *primary* or *secondary*.
 3. Run ``kosmos-reduce apply reduced/ --decisions ~/Downloads``. *Real* candidates are extracted, *not real* and *same* ones are
    dropped, and the decision is written to the products.
 
@@ -99,6 +102,14 @@ positions along the slit, ``scripts/dither_check.py`` compares them: a source mo
 
 The page is one file without network access, so it can be sent to a collaborator. The decisions file has the columns
 ``column``, ``decision``, ``same_as``, ``note`` and ``date_obs``; a decision applies to the candidate within 6 pixels of that column.
+
+.. _image_candidates:
+
+**Objects from the image.** A faint object beside a brighter one has no peak of its own, so no search finds it. If the slit is placed on
+an image, every object the image shows on the slit is listed too, with its measured *z*, even if that is low. Close neighbours are
+then fitted together, so that neither spectrum contains the other's light. Pairs that are one blob in the image are not split:
+click the second object. In tests on a real frame, faint companions came out 4--11% too faint at a signal-to-noise of 60 over the
+whole frame, and mostly 15--30% at 10--20.
 
 Without decisions, positive continuum traces of the main search with *z* of at least ``extraction.min_z`` (15) are extracted,
 plus any in ``findobj.manual``. In one frame, a faint source and a residual can have the same *z*: compare exposures too

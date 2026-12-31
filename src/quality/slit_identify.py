@@ -80,6 +80,8 @@ class SlitSolution:
     ra0: float = np.nan
     dec0: float = np.nan
     from_header: bool = False     # angle and direction taken from the header, not found from the light
+    col_min: int = 0              # lit part of the slit used for the match
+    col_max: int = 0
 
     @property
     def secure(self) -> bool:
@@ -309,11 +311,17 @@ def match_frame(reduced_dir, frame: str, field: FieldImage) -> SlitSolution:
     with fits.open(reduced_dir / "reduced_2d" / f"{frame}_skysub.fits") as h:
         skysub, mask, sky = (h[k].data.astype(float) for k in ("SKYSUB", "MASK", "SKY"))
         slit_pa = h[0].header.get("SLITPA")
+    track = None
     if tables:
         best = max(tables, key=lambda t: t.meta["TRCZ"])
         best.sort("row")
         track = np.array(best["column"], float)
-    else:                                        # nothing extracted: the usual drift of KOSMOS traces is close enough
+    return place_slit(skysub, mask, sky, track, field, slit_pa, frame)
+
+
+def place_slit(skysub, mask, sky, track, field: FieldImage, slit_pa: Optional[float], frame: str = "") -> SlitSolution:
+    """``match_frame`` on arrays. ``track`` is the column of the best trace at every row, or None."""
+    if track is None:                            # nothing extracted: the usual drift of KOSMOS traces is close enough
         track = skysub.shape[1] / 2 + DEFAULT_DRIFT * np.linspace(-0.5, 0.5, skysub.shape[0])
     level = np.median(sky[1800:3300], axis=0)
     lit = np.flatnonzero(level > 0.3 * np.percentile(level, 90))
@@ -326,8 +334,9 @@ def match_frame(reduced_dir, frame: str, field: FieldImage) -> SlitSolution:
         solution = match_slit(prof, cols, field.match_plane, field.pixscale, ra0=field.ra0, dec0=field.dec0,
                               softening=field.softening, slit_pa=float(slit_pa))
     if not solution.secure:
-        logger.warning(f"Slit match is ambiguous: correlation {solution.correlation:.2f}, "
+        logger.warning(f"{frame}: Slit match is ambiguous: correlation {solution.correlation:.2f}, "
                        f"next placement {solution.runner_up:.2f}")
+    solution.col_min, solution.col_max = int(cols[0]), int(cols[-1])
     return solution
 
 

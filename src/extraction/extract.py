@@ -30,7 +30,7 @@ def extract_optimal(data_2d: np.ndarray,
     Parameters
     ----------
     data_2d : np.ndarray
-        2D spectral data (spatial x spectral)
+        2D spectral data (rows spectral, columns spatial)
     variance_2d : np.ndarray
         2D variance map
     trace : Trace
@@ -332,7 +332,7 @@ def bin_spatial(data_2d: np.ndarray,
     Parameters
     ----------
     data_2d : np.ndarray
-        2D spectral data (spatial x spectral)
+        2D spectral data (rows spectral, columns spatial)
     variance_2d : np.ndarray, optional
         2D variance map. If provided, properly propagates uncertainties.
     bin_factor : int, optional

@@ -4,8 +4,30 @@
 What Is New
 ===========
 
-Version 0.3.0 (in development)
+Version 0.4.0 (in preparation)
 ==============================
+
+**New**
+
+* Review in four steps: every run ends with what to do next, and ``kosmos-reduce apply`` carries out your marks. There is a
+  :ref:`tutorial <review_tutorial>` on a synthetic night
+* Click your targets on the sky image; objects that the image shows on the slit are candidates too (:ref:`details <image_candidates>`)
+* Warnings for defective columns, shared light, bright stars and a warm detector
+* ``kosmos-reduce inventory`` lists and sorts nights of raw data
+
+**Corrected**
+
+* ``kosmos-reduce calibrate`` and ``--validate-only`` failed
+* A repeated reduction could leave older spectra in the folder
+* The slit could be drawn at a wrong angle on faint fields
+
+**Changed**
+
+* All bias frames of a night are used, each levelled on its own overscan
+* A set-up that was not tested stops with a message
+
+Version 0.3.0
+=============
 
 The pipeline was rebuilt so that it runs from raw frames to 1D spectra on real KOSMOS data.
 

@@ -45,7 +45,8 @@ def setup_logging(verbose: bool = False, log_file: Path = None):
     logging.basicConfig(
         level=level,
         format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-        handlers=handlers
+        handlers=handlers,
+        force=True               # a program that calls main() may have set up logging already
     )
 
 
@@ -72,7 +73,11 @@ def cmd_calibrate(args):
         logger.info("Creating master calibrations...")
         
         # Discover frames
-        obs_set = ObservationSet.from_directory(args.input_dir, {})
+        try:
+            obs_set = ObservationSet.from_directory(args.input_dir)
+        except (FileNotFoundError, ValueError) as exc:
+            logger.error(f"Calibration frames cannot be used: {exc}")
+            return EXIT_MISSING_CALIBRATIONS
         
         # Check for required frames
         if len(obs_set.bias_frames) == 0:
@@ -93,22 +98,18 @@ def cmd_calibrate(args):
         calib_dir.mkdir(exist_ok=True, parents=True)
         
         from .io.fits import write_fits_with_provenance
-        from astropy.nddata import CCDData
-        import astropy.units as u
-        
-        bias_ccd = CCDData(master_bias.data, unit=u.adu)
         bias_path = calib_dir / 'master_bias.fits'
-        write_fits_with_provenance(bias_ccd, bias_path, {'NCOMBINE': len(obs_set.bias_frames)})
+        write_fits_with_provenance(master_bias.data, bias_path, master_bias.provenance, overwrite=True)
         logger.info(f"  Saved: {bias_path}")
         
         # Create master flat
         logger.info(f"Creating master flat from {len(obs_set.flat_frames)} frames...")
-        master_flat = create_master_flat(obs_set.flat_frames, master_bias, method='median')
+        # Kept on the full detector, so that it lines up with raw frames
+        master_flat, _ = create_master_flat(obs_set.flat_frames, master_bias, method='median', clip_edges=False)
         
         # Save flat
-        flat_ccd = CCDData(master_flat.data, unit=u.adu)
         flat_path = calib_dir / 'master_flat.fits'
-        write_fits_with_provenance(flat_ccd, flat_path, {'NCOMBINE': len(obs_set.flat_frames)})
+        write_fits_with_provenance(master_flat.data, flat_path, master_flat.provenance, overwrite=True)
         logger.info(f"  Saved: {flat_path}")
         
         logger.info("✓ Calibrations complete")
@@ -162,10 +163,10 @@ def cmd_reduce(args):
         # Validate only mode
         if args.validate_only:
             logger.info("Validation mode: checking inputs only")
-            obs_set = ObservationSet.from_directory(args.input_dir, config)
-            
-            if not obs_set.validate_completeness():
-                logger.error("Incomplete observation set")
+            try:
+                ObservationSet.from_directory(args.input_dir, config).validate_completeness()
+            except (FileNotFoundError, ValueError) as exc:
+                logger.error(f"Incomplete observation set: {exc}")
                 return EXIT_MISSING_CALIBRATIONS
             
             logger.info("✓ Validation passed")
@@ -488,7 +489,7 @@ def cmd_apply(args):
             table = Table.read(path)
             marks = merge_decisions(read_decisions(decisions_path(out, frame)), new.get(frame, []))
             rows = [dict(column=float(c), decision='', note='', same_as=float('nan')) for c in table['column']]
-            for d in apply_decisions(rows, marks):
+            for d in (d for d in apply_decisions(rows, marks) if not d.get('target')):      # clicked places become candidates
                 logger.warning(f"{frame}: the decision about column {d['column']:.0f} matches no candidate")
             check_same(rows)
             before = ['' if hasattr(d, 'mask') else str(d) for d in table['decision']]

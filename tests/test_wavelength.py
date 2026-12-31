@@ -56,7 +56,7 @@ class TestArcLineDetection:
         # Base continuum with noise
         continuum = 100.0
         noise = 5.0
-        spectrum = continuum + np.random.normal(0, noise, npix)
+        spectrum = continuum + np.random.default_rng(0).normal(0, noise, npix)
         
         # Add synthetic emission lines at known positions
         line_positions = [500, 1000, 1500, 2000, 2500, 3000, 3500]
@@ -67,8 +67,8 @@ class TestArcLineDetection:
             gaussian = height * np.exp(-0.5 * ((x - pos) / line_width)**2)
             spectrum += gaussian
         
-        # Create 2D arc frame (spatial x spectral)
-        arc_2d = np.tile(spectrum, (100, 1))
+        # Create 2D arc frame (rows spectral, columns spatial)
+        arc_2d = np.tile(spectrum[:, None], (1, 100))
         arc_data = CCDData(arc_2d, unit=u.adu)
         
         # Detect lines
@@ -84,7 +84,7 @@ class TestArcLineDetection:
         # Check that detected positions are close to true positions
         for true_pos in line_positions:
             closest = np.abs(detected_pixels - true_pos).min()
-            assert closest < 5.0, f"Line at {true_pos} not detected within 5 pixels (closest: {closest})"
+            assert closest < 0.5, f"Line at {true_pos} not detected within 0.5 pixels (closest: {closest})"
     
     def test_detect_arc_lines_threshold(self):
         """Test that detection threshold works correctly."""
@@ -94,7 +94,7 @@ class TestArcLineDetection:
         
         continuum = 100.0
         noise = 10.0
-        spectrum = continuum + np.random.normal(0, noise, npix)
+        spectrum = continuum + np.random.default_rng(0).normal(0, noise, npix)
         
         # Strong line (10-sigma)
         spectrum += 100 * np.exp(-0.5 * ((x - 500) / 3.0)**2)
@@ -102,7 +102,7 @@ class TestArcLineDetection:
         # Weak line (3-sigma, should not be detected at 5-sigma threshold)
         spectrum += 30 * np.exp(-0.5 * ((x - 700) / 3.0)**2)
         
-        arc_2d = np.tile(spectrum, (50, 1))
+        arc_2d = np.tile(spectrum[:, None], (1, 50))
         arc_data = CCDData(arc_2d, unit=u.adu)
         
         # Detect with 5-sigma threshold
@@ -111,35 +111,30 @@ class TestArcLineDetection:
         # Should detect strong line but not weak line
         assert len(detected_pixels) >= 1
         assert np.any(np.abs(detected_pixels - 500) < 5)  # Strong line detected
+        assert not np.any(np.abs(detected_pixels - 700) < 5)  # Weak line below the threshold
 
 
 class TestLineMatching:
     """Test arc line catalog matching."""
     
     def test_match_lines_basic(self):
-        """Test basic line matching with known lamp type."""
-        # Simulate detected lines in pixel space
-        # These would come from detect_arc_lines()
-        pixel_positions = np.array([500, 1000, 1500, 2000, 2500, 3000, 3500])
-        
-        # Try to match (may fail if linelist not available, which is expected in test env)
-        try:
-            matched_pixels, matched_waves, matched_ints = match_lines_to_catalog(
-                pixel_positions,
-                lamp_type='henear',
-                wavelength_range=(4000, 7000),
-                match_tolerance=5.0,
-                initial_dispersion=1.0
-            )
-            
-            # If we got matches, validate structure
-            assert len(matched_pixels) == len(matched_waves)
-            assert len(matched_pixels) == len(matched_ints)
-            assert len(matched_pixels) > 0
-            
-        except (FileNotFoundError, ValueError) as e:
-            # Expected if resources/pykosmos_reference not available or no matches
-            pytest.fail(f"Linelist test skipped: {e}")
+        """Lines at catalogue wavelengths, seen with 1.2 Angstrom per pixel, get those wavelengths back."""
+        catalog, _ = load_linelist('henear')
+        lines = np.unique(catalog[(catalog > 4000) & (catalog < 7000)])
+        lines = np.concatenate([lines[:1], lines[1:][np.diff(lines) > 6]])       # no blends
+        pixels = 100 + (lines - lines[0]) / 1.2
+
+        matched_pixels, matched_waves, matched_ints = match_lines_to_catalog(
+            pixels, lamp_type='henear', wavelength_range=(lines[0], 7000), match_tolerance=1.0, initial_dispersion=1.2)
+
+        assert len(matched_pixels) == len(matched_waves) == len(matched_ints) == len(lines) >= 10
+        np.testing.assert_allclose(matched_pixels, pixels)
+        np.testing.assert_allclose(matched_waves, lines)
+
+    def test_match_lines_too_few(self):
+        """Fewer than 10 matches is not a solution."""
+        with pytest.raises(ValueError, match="Too few line matches"):
+            match_lines_to_catalog(np.array([500, 1000, 1500]), lamp_type='henear', wavelength_range=(4000, 7000))
     
     def test_match_lines_invalid_lamp(self):
         """Test that invalid lamp type raises error."""
@@ -371,7 +366,7 @@ class TestApplyWavelength:
         
         # Create mock 1D spectrum
         npix = 4096
-        flux = np.random.normal(100, 10, npix)
+        flux = np.random.default_rng(0).normal(100, 10, npix)
         uncertainty = np.sqrt(flux)
         
         # Apply wavelength calibration

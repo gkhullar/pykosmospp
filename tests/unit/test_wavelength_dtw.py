@@ -106,9 +106,13 @@ class TestTemplateSelection:
         """Test default values when header unavailable."""
         lamp, grating, arm = get_arc_template_name('krypton')
         
-        # Defaults from get_arc_template_name
-        assert grating == '1.18-ctr', "Should default to center grating"
-        assert arm == 'Blue', "Should default to Blue arm"
+        assert (lamp, grating, arm) == ('Kr', '2.0-low', 'Red'), "Should default to the low slit position of the red disperser"
+        load_arc_template(lamp, grating, arm)          # the default names a template that exists
+
+    def test_get_arc_template_name_kosmos_header(self):
+        """KOSMOS writes SLIT and DISPERSR; FILTER1 is 'empty1'."""
+        header = {'SLIT': '2.0-low', 'DISPERSR': 'blue', 'FILTER1': 'empty1'}
+        assert get_arc_template_name('neon', header) == ('Ne', '2.0-low', 'Blue')
 
 
 class TestSpectrumNormalization:
@@ -262,7 +266,7 @@ class TestDTWIdentification:
     
     def test_identify_dtw_requires_template(self):
         """Test that DTW requires valid template."""
-        arc_spectrum = np.random.normal(100, 10, 1000)
+        arc_spectrum = np.random.default_rng(0).normal(100, 10, 1000)
         
         with pytest.raises(ValueError, match="same length"):
             identify_dtw(arc_spectrum, np.array([1, 2]), np.array([1, 2, 3]))
