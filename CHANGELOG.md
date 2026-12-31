@@ -5,6 +5,20 @@ All notable changes to the pyKOSMOS Spectral Reduction Pipeline will be document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - planned
+
+### Added (feature 005)
+- Set-ups red 2.10-ctr 1x1, blue 2.05-high 1x1 and 2x2; one name per slit position
+- Arc sets from single-lamp frames; each frame is matched with the lines of its own lamps only
+- Lamp lines from 4158 to 9425 A (NIST) for the new set-ups; template match must be clearly better than any other shift
+- All lengths in pixels are converted for binned frames in one place (`conventions.binned`); `detector.by_binning`
+- Target name from the position (`OBJORIG` keeps the header's), long frames labelled flat are science
+- Keywords `SETUP`, `BINX`, `BINY`, `ARCDT`, `ORDER2`; `WAVEREF = arc only` without sky lines
+- `scripts/arc_check.py`, `photon_transfer.py`, `source_recovery.py`, `compare_products.py`
+
+### Changed (feature 005)
+- Flats far more saturated than the others of the night are left out
+
 ## [0.4.0] - planned
 
 Everything from 2026-12-30 on, starting with feature 004 and tests on many nights.

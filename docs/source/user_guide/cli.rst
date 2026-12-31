@@ -92,6 +92,10 @@ List the KOSMOS frames below a folder by night and set-up, and say which set-ups
     kosmos-reduce inventory raw/ --table exposures.csv
     kosmos-reduce inventory raw/ --sort sorted/      # links in biases/, flats/, arcs/ and science/, ready to reduce
 
+If a target name such as ``J1234+5678`` does not fit the telescope position, the table shows the target that does; ``OBJNAME`` in the
+products follows the position and ``OBJORIG`` keeps the name of the header. A frame labelled flat that lasts more than 10 minutes
+without a lamp is taken as science.
+
 calibrate
 =========
 

@@ -42,7 +42,7 @@ def test_wavelengths_from_one_frame_per_lamp(name):
     wave = np.interp((np.arange(n) + 0.5) * binning - 0.5 - 4, np.arange(t.size), t) + 1.5 * np.linspace(-1, 1, n) ** 2
     for k in ("Kr", "Ne", "Ar"):
         specs[(k,)] = lamp(LAMP_LINES[k] + MORE_LINES[k], wave, binning, rng)
-    sol = fit_arc(specs, grating=template, arm=arm, bin_rows=binning)
+    sol = fit_arc(specs, grating=template, arm=arm, bin_rows=binning, order=5)       # order: wavelength.poly_order
     inside = (wave > sol.calibrated_range[0]) & (wave < sol.calibrated_range[1])
     error = sol.wavelength(np.arange(n)) - wave
     assert np.abs(error[inside]).max() < (0.2 if binning == 1 else 0.3)
@@ -150,7 +150,15 @@ def test_too_few_sky_lines_give_a_constant_and_none_is_said():
     sol = fit_arc(specs, grating=template, arm=arm)
     before = C.chebval(0.0, sol.coefficients)
     correct_to_sky(lamp([5577.338, 6300.304], wave - 0.8, 1, rng, 600.0), sol)
-    assert sol.sky_order == 0 and C.chebval(0.0, sol.coefficients) - before == pytest.approx(0.8, abs=0.1)
+    assert sol.sky_order == 0 and C.chebval(0.0, sol.coefficients) - before == pytest.approx(-0.8, abs=0.1)
     sol2 = fit_arc(specs, grating=template, arm=arm)
     correct_to_sky(rng.normal(0, 5, wave.size), sol2)
     assert sol2.sky_order == -1
+
+
+def test_a_flat_that_is_far_more_saturated_is_left_out():
+    from src.calibration.detector import usable_flats
+    flats = [np.full((40, 60), 1000.0) for _ in range(4)]
+    flats[2][:30] = 250000.0
+    assert list(usable_flats(flats, saturation=235000.0)) == [True, True, False, True]
+    assert usable_flats(flats[2:3], saturation=235000.0).all()               # the only flat is kept

@@ -29,7 +29,7 @@ class ImageObject:
     strength: float      # peak of the light along the slit over its scatter
 
 
-def image_objects(field, solution, columns: np.ndarray) -> List[ImageObject]:
+def image_objects(field, solution, columns: np.ndarray, bin_x: int = 1) -> List[ImageObject]:
     """Separate peaks of the image light along the slit."""
     from ..quality.slit_identify import image_slit_profiles
     light = np.zeros(columns.size)
@@ -39,7 +39,7 @@ def image_objects(field, solution, columns: np.ndarray) -> List[ImageObject]:
         along = solution.s_ref + solution.direction * (columns - solution.col_ref) * solution.scale
         light += BAND_WEIGHT.get(band, 1.0) * np.interp(along, s, p[0])
     scatter = max(1.4826 * np.median(np.abs(light - np.median(light))), 1e-12)
-    peaks, _ = find_peaks(light, prominence=4 * scatter, distance=6)
+    peaks, _ = find_peaks(light, prominence=4 * scatter, distance=6 // bin_x)
     return [ImageObject(float(columns[k]), float(light[k] / scatter)) for k in peaks]
 
 
@@ -48,12 +48,12 @@ def _z(row) -> float:
     return max(z) if z else 0.0
 
 
-def anchor(objects: Sequence[ImageObject], rows: Sequence[dict], defects, max_shift: float, tolerance: float = 6.0) -> float:
+def anchor(objects: Sequence[ImageObject], rows: Sequence[dict], defects, max_shift: float, tolerance: float = 6.0, bin_x: int = 1) -> float:
     """Columns to add to the predicted positions so that they agree with the candidates found in the spectrum.
 
     The shift that explains most light is taken; candidates on defective columns do not count, and with none left it is 0.
     """
-    use = [r for r in rows if _z(r) >= 5 and all(abs(r["column"] - c) > 8 for c, _ in defects or ())]
+    use = [r for r in rows if _z(r) >= 5 and all(abs(r["column"] - c) > 8 / bin_x for c, _ in defects or ())]
     if not use or not objects:
         return 0.0
     found, z = np.array([r["column"] for r in use]), np.array([_z(r) for r in use])
@@ -61,21 +61,21 @@ def anchor(objects: Sequence[ImageObject], rows: Sequence[dict], defects, max_sh
 
     def gain(d):
         gap = np.abs(x[:, None] + d - found[None, :])
-        return (w[:, None] * np.log1p(z)[None, :] * np.exp(-0.5 * (gap / (tolerance / 2)) ** 2)).max(axis=1).sum() - 0.02 * abs(d)
-    trial = np.arange(-max_shift, max_shift + 0.1, 0.5)
+        return (w[:, None] * np.log1p(z)[None, :] * np.exp(-0.5 * (gap / (tolerance / 2)) ** 2)).max(axis=1).sum() - 0.02 * bin_x * abs(d)
+    trial = np.arange(-max_shift, max_shift + 0.1, 0.5) / bin_x
     return float(trial[int(np.argmax([gain(d) for d in trial]))])
 
 
-def fit_group(residual, variance, mask, track, columns: Sequence[float], *, max_shift: float = 6.0) -> List[Dict]:
+def fit_group(residual, variance, mask, track, columns: Sequence[float], *, max_shift: float = 6.0, bin_x: int = 1) -> List[Dict]:
     """Fit all objects at ``columns`` (mid-frame) along one track shape; components as for ``extract_joint``."""
     n = residual.shape[0]
     mid = track[n // 2]
-    lo, hi = min(columns) - mid - GROUP, max(columns) - mid + GROUP
+    lo, hi = min(columns) - mid - GROUP / bin_x, max(columns) - mid + GROUP / bin_x
     lo, hi = max(lo, 1 - track.min()), min(hi, residual.shape[1] - 3 - track.max())
     offsets, rows = np.arange(np.ceil(lo), np.floor(hi) + 1), np.arange(n // 14, n - n // 20)
     profile, error = stacked_profile(residual, variance, mask, track, offsets, rows)
     error = np.maximum(error, 1.4826 * np.median(np.abs(np.diff(profile))) / np.sqrt(2))
-    return fit_blend(offsets, profile, error, [c - mid for c in columns], extended=-1, max_shift=max_shift)
+    return fit_blend(offsets, profile, error, [c - mid for c in columns], extended=-1, max_shift=max_shift / bin_x, bin_x=bin_x)
 
 
 def _on_star(obj: ImageObject, field, solution, radius: float) -> bool:
@@ -88,7 +88,7 @@ def _on_star(obj: ImageObject, field, solution, radius: float) -> bool:
     return any(np.hypot((cx - s.x) * field.pixscale - e, (s.y - cy) * field.pixscale - n) <= radius for s in field._stars)
 
 
-def _best_track(residual, variance, mask, own, columns, shifts=(0.0,), max_shift: float = 6.0) -> Tuple[np.ndarray, List[Dict]]:
+def _best_track(residual, variance, mask, own, columns, shifts=(0.0,), max_shift: float = 6.0, bin_x: int = 1) -> Tuple[np.ndarray, List[Dict]]:
     """Track shape (the neighbour's own, or a straight lean) that collects most light, and the fit along it.
 
     ``shifts`` : common offsets of all start positions to try. The position a search gives for a blend lies between its members,
@@ -96,9 +96,9 @@ def _best_track(residual, variance, mask, own, columns, shifts=(0.0,), max_shift
     """
     n, best = residual.shape[0], None
     u = np.linspace(-0.5, 0.5, n)
-    for track in [own] + [own[n // 2] + lean * u for lean in LEANS]:
+    for track in [own] + [own[n // 2] + lean / bin_x * u for lean in LEANS]:
         for d in shifts:
-            parts = fit_group(residual, variance, mask, track, [c + d for c in columns], max_shift=max_shift)
+            parts = fit_group(residual, variance, mask, track, [c + d / bin_x for c in columns], max_shift=max_shift, bin_x=bin_x)
             score = sum(p["amplitude"] * abs(p["amplitude"]) / max(p["amplitude_err"], 1e-9) ** 2 for p in parts)
             if best is None or score > best[0]:
                 best = score, track, parts
@@ -106,12 +106,16 @@ def _best_track(residual, variance, mask, own, columns, shifts=(0.0,), max_shift
 
 
 def add_image_candidates(rows: List[dict], field, solution, residual, variance, mask, defects, config: Optional[dict] = None,
-                         tolerance: float = 6.0):
-    """Mark rows the image shows too, and append objects only the image shows. Returns the solution moved onto the candidates."""
+                         bin_x: int = 1):
+    """Mark rows the image shows too, and append objects only the image shows. Returns the solution moved onto the candidates.
+
+    All lengths here and in the settings are detector pixels; ``bin_x`` converts them to columns of the frame.
+    """
+    tolerance, group = 6.0 / bin_x, GROUP / bin_x
     cfg = dict(DEFAULTS, **(config or {}))
     columns = np.arange(solution.col_min, solution.col_max + 1, dtype=float)
-    objects = image_objects(field, solution, columns)
-    shift = anchor(objects, rows, defects, cfg["max_shift"], tolerance)
+    objects = image_objects(field, solution, columns, bin_x)
+    shift = anchor(objects, rows, defects, cfg["max_shift"], tolerance, bin_x)
     solution = replace(solution, col_ref=solution.col_ref + shift)
     objects = [ImageObject(o.column + shift, o.strength) for o in sorted(objects, key=lambda o: -o.strength)]
     free, seen, matched = list(rows), [], []
@@ -124,22 +128,22 @@ def add_image_candidates(rows: List[dict], field, solution, residual, variance, 
             matched.append((o, r))
         else:
             seen.append(o)
-    clean = [(o, r) for o, r in matched if all(abs(r["column"] - c) > 8 for c, _ in defects or ())]
+    clean = [(o, r) for o, r in matched if all(abs(r["column"] - c) > 8 / bin_x for c, _ in defects or ())]
     per_strength = float(np.median([_z(r) / o.strength for o, r in clean])) if clean else cfg["min_expected_z"] / 20.0
-    lean, n, strength = 8.0, residual.shape[0], {id(r): o.strength for o, r in matched}
+    lean, n, strength = 8.0 / bin_x, residual.shape[0], {id(r): o.strength for o, r in matched}
     predicted = {id(r): o.column for o, r in matched}
     for o in seen:
         expected = per_strength * o.strength
-        beside = max((strength[id(r)] for r in rows if id(r) in strength and abs(r["column"] - o.column) <= GROUP), default=np.inf)
+        beside = max((strength[id(r)] for r in rows if id(r) in strength and abs(r["column"] - o.column) <= group), default=np.inf)
         # A companion of a detected object is listed whatever its expected z: a blend is what the searches cannot show
         if (expected < cfg["min_expected_z"] and o.strength < cfg["companion_share"] * beside) or _on_star(o, field, solution, cfg["star_radius"]):
             continue
-        close = [r for r in rows if abs(r["column"] - o.column) <= GROUP and "in_image" in r["flags"]]
+        close = [r for r in rows if abs(r["column"] - o.column) <= group and "in_image" in r["flags"]]
         host = min(close, key=lambda r: abs(r["column"] - o.column)) if close else None
         own = host["track"] if host else o.column + lean * np.linspace(-0.5, 0.5, n)
         start = [o.column] + [predicted[id(r)] for r in close]
-        track, parts = _best_track(residual, variance, mask, own, start, (-6.0, -3.0, 0.0, 3.0, 6.0), 4.0) if close else \
-            _best_track(residual, variance, mask, own, start)
+        track, parts = _best_track(residual, variance, mask, own, start, (-6.0, -3.0, 0.0, 3.0, 6.0), 4.0, bin_x) if close else \
+            _best_track(residual, variance, mask, own, start, bin_x=bin_x)
         new, mid = parts[0], track[n // 2]
         column = float(mid + new["offset"])
         taken = [r for r in rows if abs(r["column"] - column) < tolerance]
@@ -157,7 +161,7 @@ def add_image_candidates(rows: List[dict], field, solution, residual, variance, 
     return solution
 
 
-def add_targets(rows: List[dict], unmatched: List[dict], n_rows: int, n_cols: int, tolerance: float = 6.0) -> List[dict]:
+def add_targets(rows: List[dict], unmatched: List[dict], n_rows: int, n_cols: int, bin_x: int = 1) -> List[dict]:
     """Rows for places clicked on the image. Returns the decisions that still match nothing."""
     left = []
     for d in unmatched:
@@ -165,9 +169,9 @@ def add_targets(rows: List[dict], unmatched: List[dict], n_rows: int, n_cols: in
             left.append(d)
             continue
         near = min(rows, key=lambda r: abs(r["column"] - d["column"]), default=None)
-        shape = near["track"] - near["track"][n_rows // 2] if near is not None and abs(near["column"] - d["column"]) <= GROUP else \
-            8.0 * np.linspace(-0.5, 0.5, n_rows)
-        rows.append(dict(column=float(d["column"]), found_by="click", status="CANDIDATE", z_loop=np.nan, z_joint=np.nan, fwhm=6.0,
+        shape = near["track"] - near["track"][n_rows // 2] if near is not None and abs(near["column"] - d["column"]) <= GROUP / bin_x else \
+            8.0 / bin_x * np.linspace(-0.5, 0.5, n_rows)
+        rows.append(dict(column=float(d["column"]), found_by="click", status="CANDIDATE", z_loop=np.nan, z_joint=np.nan, fwhm=6.0 / bin_x,
                          n_negative=-1, flags=[], track=shape + d["column"], trace=None, extracted=False, decision=d["decision"],
                          note=d["note"], target=d["target"]))
     return left
@@ -188,16 +192,16 @@ def joint_groups(rows: Sequence[dict], reach: float) -> List[List[dict]]:
     return [g for g in groups if sum(bool(r["extracted"]) and (r["found_by"] in ("image", "click") or "in_image" in r["flags"]) for r in g) > 1]
 
 
-def extract_groups(rows, residual, variance, mask, reach: float) -> Dict[int, dict]:
+def extract_groups(rows, residual, variance, mask, reach: float, bin_x: int = 1) -> Dict[int, dict]:
     """``id(row)`` -> flux, error, trace, profile for every extracted member of a close group."""
     out = {}
     for group in joint_groups(rows, reach):
         lead = max(group, key=_z)
-        track, parts = _best_track(residual, variance, mask, lead["track"], [r["column"] for r in group])
+        track, parts = _best_track(residual, variance, mask, lead["track"], [r["column"] for r in group], bin_x=bin_x)
         order = np.argsort([p["offset"] for p in parts])
-        if np.min(np.diff(np.array([p["offset"] for p in parts])[order])) < 5:       # fit merged two objects: keep the listed columns
-            parts = fit_group(residual, variance, mask, track, [r["column"] for r in group], max_shift=1.0)
-        flux, err = extract_joint(residual, variance, mask, track, parts)
+        if np.min(np.diff(np.array([p["offset"] for p in parts])[order])) < 5 / bin_x:       # fit merged two objects: keep the listed columns
+            parts = fit_group(residual, variance, mask, track, [r["column"] for r in group], max_shift=1.0, bin_x=bin_x)
+        flux, err = extract_joint(residual, variance, mask, track, parts, pad=15.0 / bin_x)
         for r, p, f, e in zip(group, parts, flux, err):
             if not r["extracted"]:
                 continue

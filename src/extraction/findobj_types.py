@@ -113,7 +113,7 @@ _COLUMNS = (("findobj", "find_fwhm"), ("findobj", "pypeit_fwhm"), ("findobj", "f
             ("findobj", "straight_max_drift"), ("findobj", "highpass_window"), ("findobj", "line_fwhm_spat"),
             ("findobj", "line_bg_window"), ("trace", "trace_maxdev"), ("trace", "trace_maxshift"), ("skysub", "min_mask_halfwidth"),
             ("tilt", "tilt_bin_cols"), ("ab", "min_dither"), ("ab", "max_dither"))
-_ROWS = (("findobj", "line_fwhm_spec"), ("skysub", "superblock_rows"))
+_ROWS = (("findobj", "line_fwhm_spec"), ("skysub", "superblock_rows"), ("skysub", "bspline_spacing"))
 _FLOATS = {("findobj", "max_drift"), ("findobj", "straight_max_drift"), ("findobj", "pypeit_fwhm")}
 
 

@@ -36,17 +36,19 @@ def stacked_profile(residual: np.ndarray, variance: np.ndarray, mask: np.ndarray
 
 
 def fit_blend(offsets: np.ndarray, profile: np.ndarray, error: np.ndarray, guesses: Sequence[float],
-              extended: int = 0, max_shift: float = 5.0) -> List[Dict]:
+              extended: int = 0, max_shift: float = 5.0, bin_x: int = 1) -> List[Dict]:
     """Fit one component per guessed offset (Gaussian; Moffat for index ``extended``) + linear background.
 
     Returns one dict per object: offset, offset_err, amplitude, amplitude_err, profile and its
-    description. Errors are inflated by the square root of the reduced chi-square if above 1.
+    description. Limits of the widths are converted with ``bin_x``. Errors are inflated by the square root of the reduced chi-square if above 1.
     """
     guesses = np.asarray(guesses, float)
     p0, lo, hi = [0.0, 0.0], [-np.inf, -np.inf], [np.inf, np.inf]
     for i, g in enumerate(guesses):
         amp = max(float(np.interp(g, offsets, profile)), 1e-3)
         shape0, shape_lo, shape_hi = ([5.0, 2.0], [1.0, 0.7], [40.0, 8.0]) if i == extended else ([2.7], [1.3], [6.0])
+        if bin_x != 1:                    # sigma or Moffat scale; beta has no unit
+            shape0, shape_lo, shape_hi = ([v[0] / bin_x] + v[1:] for v in (shape0, shape_lo, shape_hi))
         p0 += [amp, g] + shape0
         lo += [-np.inf, g - max_shift] + shape_lo
         hi += [np.inf, g + max_shift] + shape_hi

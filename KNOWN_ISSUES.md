@@ -42,7 +42,6 @@ the repository.
 | False candidates | 12–13 per frame beyond the extracted objects. By design; decide on the review page. |
 | Joint search tuned and tested on the same two frames | Searched on two held-out nights: added sources are listed in 12 of 12 cases at S/N_opt 30, 9 of 12 at 20, 6 of 12 at 15 (004 report §4). |
 | Human truth | Marked for both frames (003/T017, `tests/fixtures/truth/`). It covers listed candidates only. |
-| Only one set-up is tested | Red disperser, 2.0-low slit, 1×1 binning. Others stop with a message (004/T004); support is planned as feature 005. |
 | CONFIRMED depends on what else is in the slit | With six sources of S/N_opt 60–250 injected, the five real objects keep CONFIRMED in 26 of 60 cases, against 10 of 10 without. They stay listed, so check the review page (004). |
 | Defective columns 515, 560, 626, 698, 722, 736 | Give strong negative peaks beside false candidates. Flat-field correction there not checked (003/T020). |
 

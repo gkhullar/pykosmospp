@@ -473,7 +473,7 @@ def cmd_apply(args):
     """Store saved decisions and reduce the frames again whose decisions changed. Nothing changes if a file is wrong."""
     from astropy.io import fits
     from astropy.table import Table
-    from .extraction.review import apply_decisions, check_same, collect_decision_files, decisions_path, merge_decisions, read_decisions, write_decisions
+    from .extraction.review import apply_decisions, check_same, collect_decision_files, decisions_path, match_tolerance, merge_decisions, read_decisions, write_decisions
     from .quality.review_page import closing_lines
     logger, out = logging.getLogger(__name__), args.reduced_dir
     try:
@@ -487,11 +487,12 @@ def cmd_apply(args):
         todo = {}
         for frame, path in tables.items():
             table = Table.read(path)
-            marks = merge_decisions(read_decisions(decisions_path(out, frame)), new.get(frame, []))
+            tolerance = match_tolerance(table)
+            marks = merge_decisions(read_decisions(decisions_path(out, frame)), new.get(frame, []), tolerance)
             rows = [dict(column=float(c), decision='', note='', same_as=float('nan')) for c in table['column']]
-            for d in (d for d in apply_decisions(rows, marks) if not d.get('target')):      # clicked places become candidates
+            for d in (d for d in apply_decisions(rows, marks, tolerance) if not d.get('target')):      # clicked places become candidates
                 logger.warning(f"{frame}: the decision about column {d['column']:.0f} matches no candidate")
-            check_same(rows)
+            check_same(rows, tolerance)
             before = ['' if hasattr(d, 'mask') else str(d) for d in table['decision']]
             if frame in new or [r['decision'] for r in rows] != before:
                 todo[frame] = marks

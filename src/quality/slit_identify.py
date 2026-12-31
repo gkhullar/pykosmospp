@@ -25,12 +25,12 @@ from astropy.io import fits
 from astropy.table import Table
 from scipy.ndimage import gaussian_filter1d, map_coordinates, median_filter, uniform_filter1d
 
-from ..conventions import KOSMOS_PLATE_SCALE
+from ..conventions import KOSMOS_PLATE_SCALE, binned, frame_binning
 from .field_image import LEGACY_SOFTENING, FieldImage, load_images, load_legacy
 
 logger = logging.getLogger(__name__)
 DEFAULT_DRIFT = 17.0         # px end to end, as joint.default_drift
-CENTRE_COLUMN, CENTRE_RANGE = 1008.0, 80.0     # where the pointing falls along the slit: 939-1055 in seven frames with a secure match
+CENTRE_COLUMN, CENTRE_RANGE = 1008.0, 80.0     # detector px; where the pointing falls along the slit: 939-1055 in seven frames with a secure match
 HEADER_MAX_OFFSET = 15.0     # arcsec across the slit; up to 8 in those frames, about 12 in a hand-guided one
 
 CUTOUT_URL = ("https://www.legacysurvey.org/viewer/fits-cutout?ra={ra:.6f}&dec={dec:.6f}"
@@ -100,15 +100,16 @@ class SlitSolution:
 
 
 def slit_profile(skysub: np.ndarray, mask: np.ndarray, track: np.ndarray, columns: Tuple[int, int],
-                 rows: Tuple[int, int] = (1800, 3300), block: int = 50) -> Tuple[np.ndarray, np.ndarray]:
+                 rows: Tuple[int, int] = (1800, 3300), block: int = 50, bin_x: int = 1, bin_y: int = 1) -> Tuple[np.ndarray, np.ndarray]:
     """Mean light per column over ``rows``, shifted by the drift of ``track`` relative to mid-frame."""
+    rows, block = binned(rows, bin_y), binned(block, bin_y)
     d = np.where(mask > 0, np.nan, skysub)
     cols, mid, out = np.arange(*columns), track[track.size // 2], []
     for a in range(rows[0], rows[1] - block + 1, block):
         p = np.nanmedian(d[a:a + block], axis=0)
         out.append(np.interp(cols + track[a + block // 2] - mid, np.arange(p.size), p))
     p = np.nanmean(out, axis=0)
-    return cols, p - median_filter(p, 151)
+    return cols, p - median_filter(p, 151 if bin_x == 1 else binned(151, bin_x) | 1)
 
 
 def image_slit_profiles(image: np.ndarray, pixscale: float, pa: float, offsets: np.ndarray,
@@ -165,9 +166,9 @@ def _search(profile, image, pixscale, pas, offsets, scales, softening, direction
 
 
 def match_slit(profile: np.ndarray, columns: np.ndarray, image: np.ndarray, pixscale: float, *,
-               ra0: float = np.nan, dec0: float = np.nan, scale: float = KOSMOS_PLATE_SCALE,
+               ra0: float = np.nan, dec0: float = np.nan, scale: Optional[float] = None,
                max_offset: float = 20.0, n_refine: int = 5,
-               softening: float = LEGACY_SOFTENING, slit_pa: Optional[float] = None) -> SlitSolution:
+               softening: float = LEGACY_SOFTENING, slit_pa: Optional[float] = None, bin_x: int = 1) -> SlitSolution:
     """Find the slit placement on ``image`` (north up, east left) that reproduces ``profile``.
 
     All position angles are searched in 2 degree steps, both directions, and perpendicular
@@ -175,15 +176,16 @@ def match_slit(profile: np.ndarray, columns: np.ndarray, image: np.ndarray, pixs
     angle, offset and scale, and the best of them is returned with the correlation of the next.
 
     With ``slit_pa`` (``header_slit_pa``) angle and direction are kept, and the image centre must be the pointing: only the
-    position across and along the slit is searched, near the middle of the slit.
+    position across and along the slit is searched, near the middle of the slit. ``scale`` is in arcsec per column of the frame.
     """
-    o = gaussian_filter1d(np.asarray(profile, float), 1.5)
+    scale = KOSMOS_PLATE_SCALE * bin_x if scale is None else scale
+    o = gaussian_filter1d(np.asarray(profile, float), 1.5 / bin_x)
     sig = 1.4826 * np.median(np.abs(o - np.median(o)))
     o = np.arcsinh(np.clip(o, 0, None) / (3 * sig))
     pas, turn, known = np.arange(0, 180, 2.0), np.arange(-2, 2.1, 0.5), {}
     if slit_pa is not None:
         direction, max_offset = (1 if slit_pa % 360 < 180 else -1), HEADER_MAX_OFFSET
-        ends = sorted(direction * (columns[0] - CENTRE_COLUMN + d) * scale for d in (-CENTRE_RANGE, CENTRE_RANGE))
+        ends = sorted(direction * (columns[0] - (CENTRE_COLUMN - d) / bin_x) * scale for d in (-CENTRE_RANGE, CENTRE_RANGE))
         pas, turn, known = np.array([slit_pa % 180]), np.array([0.0]), dict(directions=(direction,), start_range=ends)
     coarse = _search(o, image, pixscale, pas, np.arange(-max_offset, max_offset + 0.1, 1.0), [scale], softening, **known)
     if coarse.size == 0:
@@ -310,29 +312,31 @@ def match_frame(reduced_dir, frame: str, field: FieldImage) -> SlitSolution:
     tables = [Table.read(f) for f in sorted((reduced_dir / "spectra_1d").glob(f"{frame}_x*.fits"))]
     with fits.open(reduced_dir / "reduced_2d" / f"{frame}_skysub.fits") as h:
         skysub, mask, sky = (h[k].data.astype(float) for k in ("SKYSUB", "MASK", "SKY"))
-        slit_pa = h[0].header.get("SLITPA")
+        slit_pa, binning = h[0].header.get("SLITPA"), frame_binning(h[0].header)
     track = None
     if tables:
         best = max(tables, key=lambda t: t.meta["TRCZ"])
         best.sort("row")
         track = np.array(best["column"], float)
-    return place_slit(skysub, mask, sky, track, field, slit_pa, frame)
+    return place_slit(skysub, mask, sky, track, field, slit_pa, frame, binning)
 
 
-def place_slit(skysub, mask, sky, track, field: FieldImage, slit_pa: Optional[float], frame: str = "") -> SlitSolution:
+def place_slit(skysub, mask, sky, track, field: FieldImage, slit_pa: Optional[float], frame: str = "",
+               binning: Tuple[int, int] = (1, 1)) -> SlitSolution:
     """``match_frame`` on arrays. ``track`` is the column of the best trace at every row, or None."""
+    bx, by = binning
     if track is None:                            # nothing extracted: the usual drift of KOSMOS traces is close enough
-        track = skysub.shape[1] / 2 + DEFAULT_DRIFT * np.linspace(-0.5, 0.5, skysub.shape[0])
-    level = np.median(sky[1800:3300], axis=0)
+        track = skysub.shape[1] / 2 + DEFAULT_DRIFT / bx * np.linspace(-0.5, 0.5, skysub.shape[0])
+    level = np.median(sky[slice(*binned((1800, 3300), by))], axis=0)
     lit = np.flatnonzero(level > 0.3 * np.percentile(level, 90))
-    if lit.size < 100:
+    if lit.size < 100 / bx:
         raise ValueError("The sky is too faint to see the ends of the slit")
-    cols, prof = slit_profile(skysub, mask, track, (int(lit[0]) + 15, int(lit[-1]) - 15))
+    cols, prof = slit_profile(skysub, mask, track, (int(lit[0]) + binned(15, bx), int(lit[-1]) - binned(15, bx)), bin_x=bx, bin_y=by)
     solution = match_slit(prof, cols, field.match_plane, field.pixscale, ra0=field.ra0, dec0=field.dec0,
-                          softening=field.softening)
+                          softening=field.softening, bin_x=bx)
     if not solution.secure and slit_pa is not None and field.has_sky:
         solution = match_slit(prof, cols, field.match_plane, field.pixscale, ra0=field.ra0, dec0=field.dec0,
-                              softening=field.softening, slit_pa=float(slit_pa))
+                              softening=field.softening, slit_pa=float(slit_pa), bin_x=bx)
     if not solution.secure:
         logger.warning(f"{frame}: Slit match is ambiguous: correlation {solution.correlation:.2f}, "
                        f"next placement {solution.runner_up:.2f}")

@@ -4,6 +4,21 @@
 What Is New
 ===========
 
+Version 0.5.0 (in preparation)
+==============================
+
+**New**
+
+* Blue grism with the 2.05-high slit, unbinned and binned 2×2; red grism with the 2.10-ctr slit (:ref:`setups`)
+* Arcs taken one lamp at a time
+* The target name follows the telescope position
+* The review page shows set-up, binning and arcs
+
+**Changed**
+
+* A flat far more saturated than the others of the night is left out
+* Red frames without an order-blocking filter are marked
+
 Version 0.4.0 (in preparation)
 ==============================
 

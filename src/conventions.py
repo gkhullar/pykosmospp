@@ -40,6 +40,11 @@ def binned(n, factor: int):
     return max(1, int(round(n / factor))) if isinstance(n, (int, np.integer)) else n / factor
 
 
+def frame_binning(header) -> tuple:
+    """(columns, rows) of the detector in one pixel of the file, from a raw header (CCDBIN1/2) or one of our products (BINX/Y)."""
+    return tuple(int(header.get(raw, header.get(own, 1))) for raw, own in (("CCDBIN1", "BINX"), ("CCDBIN2", "BINY")))
+
+
 @dataclass
 class SlitGeometry:
     """Illuminated long-slit region on the detector.

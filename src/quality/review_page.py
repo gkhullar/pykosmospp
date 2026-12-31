@@ -17,14 +17,15 @@ from numpy.polynomial import legendre
 from scipy.ndimage import gaussian_filter1d
 
 from ..extraction.evidence import add_stars
-from ..extraction.review import DECISIONS, apply_decisions, decisions_path, read_decisions, review_state
+from ..conventions import binned, frame_binning
+from ..extraction.review import DECISIONS, MATCH_TOLERANCE, apply_decisions, decisions_path, match_tolerance, read_decisions, review_state
 from .bright_stars import find_bright_stars
 from .field_image import load_field_image
 
 logger = logging.getLogger(__name__)
 
-HALF = 40          # columns shown on each side of a track
-BIN = 32           # rows averaged
+HALF = 40          # detector columns shown on each side of a track
+BIN = 32           # detector rows averaged
 FLAG_TEXT = {
     "beside_negative": "Beside a negative peak, which cannot be a source: often a defective column.",
     "nearly_straight": "Nearly parallel to the detector columns, like the column pattern.",
@@ -88,24 +89,25 @@ def straighten(skysub, mask, track, half: int = HALF, bin_rows: int = BIN) -> np
     return np.array([np.interp(m + offsets, np.arange(lo, hi), r, left=0, right=0) for m, r in zip(mid, rows)]).T
 
 
-def _strip(skysub, mask, track) -> str:
+def _strip(skysub, mask, track, binning=(1, 1)) -> str:
     import matplotlib.pyplot as plt
-    im = straighten(skysub, mask, track)
-    im = gaussian_filter1d(im - np.median(im, axis=0), 1.5, axis=0)
+    half, aperture = binned(HALF, binning[0]), 10 / binning[0]
+    im = straighten(skysub, mask, track, half, binned(BIN, binning[1]))
+    im = gaussian_filter1d(im - np.median(im, axis=0), 1.5 / binning[0], axis=0)
     s = 1.4826 * np.median(np.abs(im)) + 1e-9
     fig, (a, b) = plt.subplots(1, 2, figsize=(13, 3.6), sharey=True, gridspec_kw=dict(width_ratios=[5, 1], wspace=0.03))
     a.imshow(im[:, ::-1], origin="lower", aspect="auto", cmap="gray_r", vmin=-2.5 * s, vmax=6 * s,
-             extent=[track.size, 0, -HALF - 0.5, HALF + 0.5], interpolation="nearest")
-    for y in (-10, 10):
+             extent=[track.size, 0, -half - 0.5, half + 0.5], interpolation="nearest")
+    for y in (-aperture, aperture):
         a.axhline(y, color="C1", lw=1.5, ls="--")
     a.set_xlabel(r"Detector row (red to the right)")
     a.set_ylabel(r"Offset (px)")
-    b.plot(np.mean(im, axis=1), np.arange(-HALF, HALF + 1), "k-")
+    b.plot(np.mean(im, axis=1), np.arange(-half, half + 1), "k-")
     b.axvline(0, color="0.6", lw=1)
     b.axhline(0, color="C1", lw=1.5, ls="--")
     b.set_xticks([])
     b.set_xlabel(r"Mean")
-    b.set_ylim(-HALF, HALF)
+    b.set_ylim(-half, half)
     return _png(fig)
 
 
@@ -176,11 +178,11 @@ list.addEventListener('click',ev=>{if(ev.target.dataset.s!==undefined){const p=c
 list.addEventListener('change',ev=>{const p=clicked[Number(ev.target.dataset.i)];p.kind=ev.target.value;tag(p,true)});
 box.scrollLeft=K.n*K.zoom/2-box.clientWidth/2;box.scrollTop=K.n*K.zoom/2-box.clientHeight/2;draw();"""
 CLICK_ZOOM = 2.5         # screen pixels per image pixel
-CLICK_NEAR = 12.0        # columns; a click this close to a candidate means that candidate unless the observer says otherwise
+CLICK_NEAR = 12.0        # detector columns; a click this close to a candidate means that candidate unless the observer says otherwise
 CLICK_REACH = 2.0        # arcsec from the slit centre: half the slit plus half the seeing
 
 
-def _click_panel(solution, field, columns) -> str:
+def _click_panel(solution, field, columns, bin_x: int = 1) -> str:
     """Zoomed sky image on which the observer marks objects; clicks are turned into detector columns (007 US3)."""
     import matplotlib.pyplot as plt
     from .slit_identify import display_image
@@ -190,7 +192,7 @@ def _click_panel(solution, field, columns) -> str:
     e, north = solution.offsets(np.asarray(columns, float))
     side = CLICK_ZOOM * n
     known = dict(n=n, zoom=CLICK_ZOOM, pix=field.pixscale, pa=solution.pa, offset=solution.offset, s=solution.s_ref, col=solution.col_ref,
-                 dir=solution.direction, scale=solution.scale, reach=CLICK_REACH, near=CLICK_NEAR, same=6, min=solution.col_min, max=solution.col_max or 1e9,
+                 dir=solution.direction, scale=solution.scale, reach=CLICK_REACH, near=CLICK_NEAR / bin_x, same=MATCH_TOLERANCE / bin_x, min=solution.col_min, max=solution.col_max or 1e9,
                  ra=float(solution.ra0) if np.isfinite(solution.ra0) else None, dec=float(solution.dec0) if np.isfinite(solution.dec0) else None,
                  objects=[[float(c), float(a), float(b)] for c, a, b in zip(columns, e, north)])
     data = base64.b64encode(buf.getvalue()).decode()
@@ -235,7 +237,7 @@ def _order(row):
     return (bool(row["extracted"]), not np.isfinite(zj), -zj if np.isfinite(zj) else -zl if np.isfinite(zl) else -np.nan_to_num(zi))
 
 
-def _card(i, row, strip, thumb, objects, bands, mask_z, columns, blind) -> str:
+def _card(i, row, strip, thumb, objects, bands, mask_z, columns, blind, tolerance=MATCH_TOLERANCE) -> str:
     column = float(row["column"])
     found = FOUND_TEXT[str(row["found_by"])]
     if str(row["found_by"]) == "loop" and row["z_loop"] >= mask_z:
@@ -260,7 +262,7 @@ def _card(i, row, strip, thumb, objects, bands, mask_z, columns, blind) -> str:
     chosen = float(row.get("same_as", np.nan))
     if not np.isfinite(chosen) and not blind:
         chosen = float(row.get("overlap_with", np.nan))
-    options = "".join(f'<option value="{c:.1f}"{" selected" if abs(c - chosen) <= 6 else ""}>column {c:.0f}</option>'
+    options = "".join(f'<option value="{c:.1f}"{" selected" if abs(c - chosen) <= tolerance else ""}>column {c:.0f}</option>'
                       for c in sorted(columns) if c != column)
     radios = "".join(f'<label><input type="radio" name="d{i}" value="{v}"{" checked" if row["decision"] == v else ""}> '
                      f'{v.replace("_", " ")}</label>' for v in DECISIONS)
@@ -272,6 +274,21 @@ def _card(i, row, strip, thumb, objects, bands, mask_z, columns, blind) -> str:
             f'<img class="strip" src="{strip}" alt="2D frame along candidate {i + 1}">{sky}</div><p>{radios}</p>'
             f'<input type="text" aria-label="Note" placeholder="Note" value="{html.escape(str(row["note"]), quote=True)}">'
             "</section>")
+
+
+def _frame_note(head) -> str:
+    """Set-up, binning, arc and limits of the wavelengths, in plain words (005)."""
+    if not head.get("SETUP"):
+        return ""
+    out = [f"Set-up: {html.escape(str(head['SETUP']))}."]
+    if tuple(frame_binning(head)) != (1, 1):
+        out.append(f"The frame is binned {head['BINX']}&times;{head['BINY']}: columns are those of the file.")
+    if head.get("ARCDT") is not None:
+        out.append(f"Arc: {html.escape(str(head['ARCFILE']).replace('+', ', '))}, taken {abs(head['ARCDT']):.0f} minutes "
+                   f"{'before' if head['ARCDT'] < 0 else 'after'} this exposure.")
+    if head.get("ORDER2"):
+        out.append(f"No order-blocking filter was used: beyond about {head['ORDER2']:.0f} &Aring; a blue object may show light of half the wavelength.")
+    return f"<p>{' '.join(out)}</p>"
 
 
 def _check_stars(rows, objects, field, solution, settings: dict, table: Table, path: Path) -> None:
@@ -299,9 +316,9 @@ def review_frame(reduced_dir, frame: str, config: Optional[Dict] = None, blind: 
     table = Table.read(table_path)
     with fits.open(reduced_dir / "reduced_2d" / f"{frame}_skysub.fits") as h:
         head, skysub, mask = h[0].header, h["SKYSUB"].data.astype(float), h["MASK"].data
-    u = np.linspace(-1, 1, skysub.shape[0])
+    u, binning, tolerance = np.linspace(-1, 1, skysub.shape[0]), frame_binning(head), match_tolerance(table)
     rows = [{k: "" if v is np.ma.masked else v for k, v in zip(table.colnames, r)} for r in table]     # empty text reads as masked
-    apply_decisions(rows, read_decisions(decisions_path(reduced_dir, frame)))
+    apply_decisions(rows, read_decisions(decisions_path(reduced_dir, frame)), tolerance)
     blind = bool((config.get("review") or {}).get("blind", False)) if blind is None else blind
     rows.sort(key=(lambda r: float(r["column"])) if blind else _order)
 
@@ -319,7 +336,7 @@ def review_frame(reduced_dir, frame: str, config: Optional[Dict] = None, blind: 
             columns = [float(r["column"]) for r in rows]
             objects = identify_objects(solution, columns, field.cube, field.pixscale, bands, zeropoints=field.zeropoints)
             whole, thumbs = _sky_panels(solution, field, columns)
-            click = _click_panel(solution, field, columns)
+            click = _click_panel(solution, field, columns, binning[0])
             how = "Slit angle and direction taken from the header, position fitted to the image" if solution.from_header else "Slit matched to the image"
             note = (f"{how} ({html.escape(field.source)}): position angle {solution.pa:.1f}&deg;, "
                     f"correlation {solution.correlation:.2f}, next best {solution.runner_up:.2f}.")
@@ -335,9 +352,9 @@ def review_frame(reduced_dir, frame: str, config: Optional[Dict] = None, blind: 
     if rows and evidence.get("enabled", True):
         _check_stars(rows, objects, field, solution, evidence, table, table_path)
 
-    cards = [_card(i, r, _strip(skysub, mask, legendre.legval(u, np.asarray(r["track"], float))),
+    cards = [_card(i, r, _strip(skysub, mask, legendre.legval(u, np.asarray(r["track"], float)), binning),
                    thumbs[i] if thumbs else "", objects, bands, (config.get("joint") or {}).get("mask_z", 25.0),
-                   [float(q["column"]) for q in rows], blind) for i, r in enumerate(rows)]
+                   [float(q["column"]) for q in rows], blind, tolerance) for i, r in enumerate(rows)]
     when = str(head.get("DATEOBS", ""))
     stamp = "".join(c for c in when.split(".")[0] if c.isalnum())
     name, csv_name = html.escape(frame), f"{frame}_{stamp}_decisions.csv" if stamp else decisions_path(reduced_dir, frame).name
@@ -350,7 +367,7 @@ def review_frame(reduced_dir, frame: str, config: Optional[Dict] = None, blind: 
 <h1>{name}: which candidates are real?</h1>
 <p>The list is meant to be complete, not pure: expect false ones. Each strip follows the candidate's own track, so a real
 source is a <b>horizontal</b> line between the dashes along most of the frame. Detector columns cross at an angle.</p>
-<p>{note}</p>{warm}
+<p>{note}</p>{_frame_note(head)}{warm}
 <ol><li>Mark each candidate. Use <b>same as</b> for a second track on the light of another one, and <b>unsure</b> freely.</li>
 <li>Press <b>Save decisions</b> at the bottom. The file goes to your downloads folder.</li>
 <li>Do the same on the other pages (<a href="index.html">all frames</a>), then run:<br><code id="cmd">{command}</code>
@@ -370,7 +387,7 @@ def frame_states(reduced_dir) -> list:
         frame = path.name[:-len("_candidates.ecsv")]
         table = Table.read(path)
         rows = [dict(column=float(r["column"]), decision="", note="") for r in table]
-        apply_decisions(rows, read_decisions(decisions_path(reduced_dir, frame)))
+        apply_decisions(rows, read_decisions(decisions_path(reduced_dir, frame)), match_tolerance(table))
         image = reduced_dir / "reduced_2d" / f"{frame}_skysub.fits"
         head = fits.getheader(image) if image.exists() else {}
         out.append(dict(frame=frame, target=str(head.get("OBJNAME", "")), warm=bool(head.get("WARMDET", False)), candidates=len(rows),

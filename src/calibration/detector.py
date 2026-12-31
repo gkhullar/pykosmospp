@@ -116,6 +116,16 @@ class FlatResponse:
     n_combined: int
 
 
+def usable_flats(flats: Sequence[np.ndarray], *, saturation: float, excess: float = 0.3) -> np.ndarray:
+    """False for flats whose saturated share of the slit is more than ``excess`` above the median of the night.
+
+    A pixel saturated in one flat is lost for the response, so a single long exposure would spoil the others.
+    """
+    g = SlitGeometry.from_flat(np.mean(flats, axis=0))
+    share = np.array([(f[:, g.col_min:g.col_max + 1] >= saturation).mean() for f in flats])
+    return share <= np.median(share) + excess
+
+
 def build_flat_response(flats: Sequence[np.ndarray], *, saturation: float,
                         smooth_rows: int = 51, illum_scale: int = 101, binning: Tuple[int, int] = (1, 1)) -> FlatResponse:
     """Combine bias-subtracted flats (ADU) into a response image (1 outside the slit).

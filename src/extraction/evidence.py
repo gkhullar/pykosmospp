@@ -73,7 +73,7 @@ def add_stars(rows: List[dict], east, north, stars, field, radius: float) -> Non
 def add_evidence(rows: List[dict], defects: Optional[List[Tuple[int, float]]], config: dict, bin_x: int = 1) -> None:
     """Add flags and their numbers to the candidate rows in place."""
     for r in rows:
-        if abs(r["column"] - r.get("amplifier_joint", -np.inf)) <= JOINT_REACH:
+        if abs(r["column"] - r.get("amplifier_joint", -np.inf)) <= JOINT_REACH / bin_x:
             r["flags"] = r["flags"] + ["amplifier_joint"]
         r.update(defect_col=np.nan, defect_depth=np.nan, overlap_with=np.nan, overlap_share=np.nan,
                  not_checked=["defect"] if defects is None else [])

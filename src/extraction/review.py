@@ -15,7 +15,7 @@ from .tracefit import _legendre_fit
 logger = logging.getLogger(__name__)
 
 DECISIONS = ("real", "not_real", "same", "unsure")     # same: the light of another candidate
-MATCH_TOLERANCE = 6.0      # px; candidates, traces and decisions closer than this are the same object
+MATCH_TOLERANCE = 6.0      # detector px; candidates, traces and decisions closer than this are the same object
 
 
 def run_joint_search(frame, mask, geometry, fo, config: Dict) -> Optional[JointResult]:
@@ -115,6 +115,11 @@ def read_decisions(path) -> List[dict]:
     return out
 
 
+def match_tolerance(table) -> float:
+    """``MATCH_TOLERANCE`` in the columns of the frame a candidate table belongs to."""
+    return MATCH_TOLERANCE / int(table.meta.get("binx", 1))
+
+
 def write_decisions(path, decisions: List[dict], date_obs: str = "") -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -125,16 +130,16 @@ def write_decisions(path, decisions: List[dict], date_obs: str = "") -> None:
             w.writerow(dict(d, same_as="" if d.get("same_as") is None else d["same_as"], date_obs=date_obs))
 
 
-def merge_decisions(old: List[dict], new: List[dict]) -> List[dict]:
+def merge_decisions(old: List[dict], new: List[dict], tolerance: float = MATCH_TOLERANCE) -> List[dict]:
     """``new`` replaces old decisions about the same column."""
-    return [o for o in old if all(abs(o["column"] - n["column"]) > MATCH_TOLERANCE for n in new)] + list(new)
+    return [o for o in old if all(abs(o["column"] - n["column"]) > tolerance for n in new)] + list(new)
 
 
-def apply_decisions(rows: List[dict], decisions: List[dict]) -> List[dict]:
+def apply_decisions(rows: List[dict], decisions: List[dict], tolerance: float = MATCH_TOLERANCE) -> List[dict]:
     """Attach each decision to the nearest candidate. Returns decisions that match no candidate."""
     unmatched = []
     for d in decisions:
-        near = [r for r in rows if abs(r["column"] - d["column"]) <= MATCH_TOLERANCE]
+        near = [r for r in rows if abs(r["column"] - d["column"]) <= tolerance]
         if near:
             min(near, key=lambda r: abs(r["column"] - d["column"])).update(
                 decision=d["decision"], note=d["note"], same_as=np.nan if d.get("same_as") is None else d["same_as"], target=d.get("target", ""))
@@ -143,12 +148,12 @@ def apply_decisions(rows: List[dict], decisions: List[dict]) -> List[dict]:
     return unmatched
 
 
-def check_same(rows: List[dict]) -> None:
+def check_same(rows: List[dict], tolerance: float = MATCH_TOLERANCE) -> None:
     """Raise ValueError unless every 'same' points to another candidate that is not itself rejected."""
     for r in rows:
         if r["decision"] != "same":
             continue
-        near = [q for q in rows if abs(q["column"] - r["same_as"]) <= MATCH_TOLERANCE]
+        near = [q for q in rows if abs(q["column"] - r["same_as"]) <= tolerance]
         target = min(near, key=lambda q: abs(q["column"] - r["same_as"])) if near else None
         what = ("no candidate" if target is None else "itself" if target is r else
                 f"a candidate marked '{target['decision']}'" if target["decision"] in ("not_real", "same") else None)
@@ -206,10 +211,10 @@ def collect_decision_files(sources, frames: Dict[str, str]) -> Tuple[Dict[str, L
     return {f: read_decisions(p) for f, (_, p) in found.items()}, ignored
 
 
-def traces_to_extract(default: List[Trace], rows: List[dict]) -> List[Trace]:
+def traces_to_extract(default: List[Trace], rows: List[dict], tolerance: float = MATCH_TOLERANCE) -> List[Trace]:
     """``default`` traces minus those judged not real, plus every candidate judged real."""
     def row_of(trace):
-        near = [r for r in rows if abs(r["column"] - trace.x_at(r["track"].size // 2)) <= MATCH_TOLERANCE]
+        near = [r for r in rows if abs(r["column"] - trace.x_at(r["track"].size // 2)) <= tolerance]
         return min(near, key=lambda r: (r["trace"] is not trace, abs(r["column"] - trace.x_at(r["track"].size // 2)))) if near else None
 
     kept, used = [], []

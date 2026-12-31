@@ -22,6 +22,10 @@ detector:
   # Bias-subtracted flats lose their photon noise above ~235 kADU (non-linear)
   flat_saturate: 235000  # ADU
   unit_saturate: "adu"
+  # Values that replace those above for binned frames: scripts/photon_transfer.py on 2026-01-20, both amplifiers
+  # (levels of 10-20 kADU; read noise 10.2 ADU). Saturation is the same: the converter limits both.
+  by_binning:
+    2x2: {gain: 0.55, readnoise: 5.6}
 
   # Spatial pixel scale in arcseconds per pixel
   # Measured 2026-12-29 by matching the slit profile to Legacy Surveys images (previously 0.29)

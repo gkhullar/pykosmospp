@@ -22,6 +22,9 @@ Copy the whole of ``config/kosmos_defaults.yaml``, edit it, and pass it with ``-
    * - ``detector.saturate``
      - 255000
      - Raw saturation of science frames (ADU)
+   * - ``detector.by_binning``
+     - 2x2: gain 0.55, readnoise 5.6
+     - Values that replace those above for binned frames. All other settings in pixels are detector pixels and are converted
    * - ``detector.flat_saturate``
      - 235000
      - Flats are not used above this level (ADU, bias subtracted)

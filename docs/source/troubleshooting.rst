@@ -22,8 +22,13 @@ Install from a clone with ``pip install -e .``. A regular ``pip install .`` does
 "Arc does not match the template"
 =================================
 
-The arc is compared with Ne + Ar + Kr in the low-resolution red setup. Another disperser, slit position or lamp set will fail.
-For those, call :func:`pykosmospp.wavelength.arc.fit_arc` with ``lamps``, ``grating`` and ``arm``; this has not been tested.
+The pattern of Ne + Ar + Kr lines must fit the template of the set-up much better than at any other shift (:ref:`setups`). Check that the
+header names the right disperser and slit, and that the arcs are not saturated or empty.
+
+"More than one set-up"
+======================
+
+The input folder mixes dispersers, slits or binnings. Sort the night with ``kosmos-reduce inventory raw/ --sort sorted/``.
 
 An object is missing
 ====================

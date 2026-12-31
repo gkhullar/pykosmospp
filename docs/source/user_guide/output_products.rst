@@ -103,6 +103,14 @@ Header keywords
      - Version of this pipeline
    * - ``FIELDRA``, ``FIELDDEC``
      - Pointing from the raw header
+   * - ``SETUP``, ``BINX``, ``BINY``
+     - Disperser, slit and binning. In binned frames all columns and rows are those of the file
+   * - ``ARCDT``
+     - Minutes from the middle of the exposure to the arcs
+   * - ``WAVEREF``
+     - ``sky``: arc corrected with the frame's own sky lines; ``arc only``: no sky line was found
+   * - ``ORDER2``
+     - Wavelength (Å) beyond which light of the second order is possible (:ref:`setups`)
    * - ``ARCFILE``, ``GAIN``, ``RDNOISE``
      - Arc frame and detector constants used
 

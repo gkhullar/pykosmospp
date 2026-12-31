@@ -55,7 +55,7 @@ def night(tmp_path):
     write(root / "arc.0013.fits", "02:03:00", "Flat", "Q", exptime=1)
     write(root / "science.0014.fits", "03:00:00", "Flat", nan_card=True)
     write(root / "science.0015.fits", "04:00:00", ra="12:00:00")              # name not changed after slewing
-    write(root / "science.0016.fits", "05:00:00", disperser="blue", slit="2.05-high")
+    write(root / "science.0016.fits", "05:00:00", disperser="blue", slit="1.18-low")
     write(root / "copy" / "science.0014.fits", "03:00:00", "Flat")            # the same exposure twice
     write(root / "science.0017.fits", "06:00:00", cut=True)
     return root
@@ -77,7 +77,7 @@ def test_a_name_that_was_not_changed_is_reported(night):
 
 def test_a_night_is_sorted_by_setup_with_all_its_biases(night, tmp_path):
     folders = sort_night(inventory(night), tmp_path / "sorted")
-    assert {f.name for f in folders} == {"20250102_red_2.0-low_1x1", "20250102_blue_2.05-high_1x1"}
+    assert {f.name for f in folders} == {"20250102_red_2.0-low_1x1", "20250102_blue_1.18-low_1x1"}
     red = discover_fits_files(tmp_path / "sorted" / "20250102_red_2.0-low_1x1")
     assert {k: len(v) for k, v in red.items()} == {"bias": 4, "flat": 2, "arc": 1, "science": 2}
     assert sort_night(inventory(night), tmp_path / "sorted") == folders         # may be repeated
@@ -87,7 +87,7 @@ def test_only_tested_setups_are_reduced():
     good = dict(DISPERSR="red", SLIT="2.0-low", CCDBIN1=1, CCDBIN2=1)
     check_setup([good, good])
     check_setup([{}])                                                          # synthetic frames without these keywords
-    for bad in (dict(good, DISPERSR="blue"), dict(good, SLIT="2.10-ctr"), dict(good, CCDBIN1=2)):
+    for bad in (dict(good, DISPERSR="blue"), dict(good, SLIT="1.18-ctr"), dict(good, CCDBIN1=2)):
         with pytest.raises(ValueError, match="not supported"):
             check_setup([bad])
 

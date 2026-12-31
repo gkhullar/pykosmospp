@@ -52,7 +52,7 @@ This project extends the original pyKOSMOS with AI-assisted development, spec-dr
 - **Slit identification**: matches the slit to a Legacy Surveys download, your own image, or a directory of images
 - **Close neighbours and repeated exposures**: joint extraction and coaddition
 
-Not included: flux calibration, and command-line reduction of dithered pairs. Only the low-resolution red setup has been tested, on two exposures from one night. See [What Is New](https://pykosmospp.readthedocs.io/en/latest/changelog.html).
+Not included: flux calibration, and command-line reduction of dithered pairs. Four set-ups are supported: red 2.0-low and 2.10-ctr, blue 2.05-high unbinned and 2×2. See [What Is New](https://pykosmospp.readthedocs.io/en/latest/changelog.html).
 
 ---
 

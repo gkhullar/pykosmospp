@@ -45,6 +45,47 @@ line came out within 0.5 Å; check a sky line in your own data before relying on
 
 Wavelengths are in air and are not corrected to the barycentre.
 
-.. note::
+.. _setups:
 
-   Only the low-resolution red setup (``2.0-low``, red) with all three lamps on has been tested.
+Set-ups
+=======
+
+The slit position sets the wavelength range, so each set-up uses the pyKOSMOS template taken at the same position:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Set-up
+     - Template
+     - Arc lines cover
+     - Error of left-out arc lines
+   * - red, 2.0-low, 1×1
+     - ``Red2.0-low``
+     - 5461--8928 Å
+     - see above
+   * - red, 2.10-ctr, 1×1
+     - ``Red1.18-ctr``
+     - 5502--9618 Å
+     - at most 0.08 Å
+   * - blue, 2.05-high, 1×1
+     - ``Blue0.86-high``
+     - 4135--7042 Å
+     - at most @B11@ Å
+   * - blue, 2.05-high, 2×2
+     - ``Blue0.86-high``, averaged by 2
+     - 4135--7041 Å
+     - at most 0.15 Å
+
+Any other set-up stops with a message. ``2.0-high`` and ``2.1-ctr`` are other names of ``2.05-high`` and ``2.10-ctr``.
+
+**One lamp per frame.** If no arc shows neon, argon and krypton together, single-lamp frames less than 10 minutes apart form a set. Each
+frame is compared only with the lines of its own lamp. Incomplete sets are not used; the log names them.
+
+**Few sky lines.** The blue grism has 6--7 usable sky lines. With fewer than 8, or if they span less than 1500 Å, the arc solution
+is shifted by a constant instead of a quadratic. Without any, ``WAVEREF`` is ``arc only``.
+
+**Second order.** Without an order-blocking filter, light of 3700 Å and redder also appears at twice its wavelength. Red frames
+without a filter carry ``ORDER2 = 7400``: beyond this wavelength (Å) a blue object may be contaminated. The size of the effect
+has not been measured.
+
+**Check your own arcs** with ``python scripts/arc_check.py SORTED_NIGHT``.
