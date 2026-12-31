@@ -19,6 +19,12 @@ Everything from 2026-12-30 on, starting with feature 004 and tests on many night
 - `REVSTAT` keyword: whether the candidates of a frame were reviewed
 - `scripts/dither_check.py`: test candidates by their motion between two telescope positions
 
+### Added (feature 007)
+- Objects the image shows on the slit are candidates, also when blended with a brighter neighbour (`image_candidates` settings)
+- Close pairs that the image shows are extracted together, so neither spectrum contains the other's light (`JOINTFIT` keyword)
+- Review page: click objects on the sky image to mark them, or to extract at a new place on the slit; primary or secondary (`TARGET`)
+- Warning for candidates beside the joint between the two amplifiers
+
 ### Changed
 - Review page and `identify`: if the light alone does not place the slit securely, its angle and direction now come from the header
   (`SLITPA`); before, faint fields could be drawn with the slit at a wrong angle

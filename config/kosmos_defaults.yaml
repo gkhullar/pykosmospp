@@ -131,6 +131,13 @@ evidence:
   defect_share: 0.5           # share of rows within that distance
   star_radius: 11.0           # arcsec between candidate and a saturated star in the image
   overlap_share: 0.3          # share of rows where two tracks are closer than their mean FWHM
+# Objects the image shows on the slit are candidates too, also when blended with a neighbour (needs identify.image_source)
+image_candidates:
+  enabled: true
+  min_expected_z: 3.0         # list an object if it should reach this z, judged from objects seen in image and spectrum
+  companion_share: 0.25       # always list a neighbour (within 40 px) at least this bright compared with a detected object
+  star_radius: 11.0           # arcsec; image peaks this close to a saturated star are not listed
+  max_shift: 15.0             # px; largest correction of the predicted columns
 # Image used to show each candidate on the sky, and to match the slit to it
 identify:
   image_source: none          # none | legacy | file | directory

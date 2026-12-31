@@ -60,19 +60,23 @@ def local_background(residual, mask, trace, others, *, inner: float = 14.0, oute
 
 
 def extract_object(frame, sky, mask, trace, others, arc, *, aperture_width: int = 24,
-                   arc_order: int = 5, arc_frame=None) -> ObjectSpectrum:
+                   arc_order: int = 5, arc_frame=None, joint: dict = None) -> ObjectSpectrum:
     """Extract one object.
 
     frame : CalibratedFrame; sky : sky model (flat-fielded e-); arc : bias-subtracted
     arc (ADU). Flux is total electrons per spectral pixel in the exposure.
+    joint : result of ``extract_groups`` for an object fitted together with its close neighbours.
     """
     residual = frame.data - sky
     bkg = local_background(residual, mask, trace, others)
-    obj = residual - bkg[:, None]
-    variance = frame.model_variance(sky, median_filter(np.where(mask, 0.0, obj), 5))
-    trace.fit_profile(obj, variance, aperture_width=aperture_width, mask=mask)
-    spec = extract_optimal(obj, variance, trace, aperture_width=aperture_width, mask=mask)
-    flux, err = spec.flux.value, spec.uncertainty.array
+    if joint is None:
+        obj = residual - bkg[:, None]
+        variance = frame.model_variance(sky, median_filter(np.where(mask, 0.0, obj), 5))
+        trace.fit_profile(obj, variance, aperture_width=aperture_width, mask=mask)
+        spec = extract_optimal(obj, variance, trace, aperture_width=aperture_width, mask=mask)
+        flux, err = spec.flux.value, spec.uncertainty.array
+    else:
+        flux, err = joint["flux"], joint["error"]
 
     solution = fit_arc(extract_along_trace(arc, trace.spatial_positions), order=arc_order, arc_frame=arc_frame)
     sky_spec = extract_along_trace(sky, trace.spatial_positions)
@@ -98,5 +102,7 @@ def extract_object(frame, sky, mask, trace, others, arc, *, aperture_width: int 
                 SKYNLIN=len(solution.sky_lines[0]), SKYORDER=solution.sky_order,
                 WAVEMIN=round(lo, 1), WAVEMAX=round(hi, 1),
                 AIRVAC="air", FLUXCAL=False, MEDSNR=round(snr, 2))
+    if joint is not None:
+        meta["JOINTFIT"] = joint["others"]           # columns of the objects fitted at the same time
     t.meta.update(meta)
     return ObjectSpectrum(t, trace, solution, aperture_width, meta)

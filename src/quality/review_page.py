@@ -29,11 +29,14 @@ FLAG_TEXT = {
     "beside_negative": "Beside a negative peak, which cannot be a source: often a defective column.",
     "nearly_straight": "Nearly parallel to the detector columns, like the column pattern.",
     "straight_trace": "Parallel to the detector columns, like the column pattern.",
+    "in_image": "The image shows an object here.",
+    "blended": "Blended with a brighter neighbour: fitted together with it, and extracted together if marked real.",
+    "amplifier_joint": "Beside the joint between the two amplifiers (column 1024): bumps can appear here without light from the sky.",
     "near_bright_or_edge": "Close to a bright object or the end of the slit: may be left-over light.",
 }
 NOT_CHECKED = {"defect": "Defective columns: not checked, too much of the flat is saturated.",
                "star": "Bright stars: not checked, there is no image or no secure slit match."}
-FOUND_TEXT = dict(loop="main search only", joint="joint search only", both="both searches")
+FOUND_TEXT = dict(loop="main search only", joint="joint search only", both="both searches", image="the image only (no separate peak in the spectrum)", click="your click on the image")
 
 CSS = """body{font:16px/1.45 system-ui,sans-serif;margin:0;color:#191919;background:#f5f5f5}
 header,main{max-width:1180px;margin:auto;padding:16px}header p{max-width:75ch}img{max-width:100%}
@@ -55,10 +58,11 @@ document.getElementById('count').textContent=n==cards.length?'All '+n+' decided'
 cards.forEach(c=>c.querySelector('select').addEventListener('change',()=>{c.querySelector('[value=same]').checked=true;show()}));
 const copy=document.getElementById('copy');if(copy)copy.onclick=()=>navigator.clipboard.writeText(document.getElementById('cmd').textContent);
 document.addEventListener('change',show);show();
-document.getElementById('save').onclick=()=>{let t='column,decision,same_as,note,date_obs\\n',bad='';
+document.getElementById('save').onclick=()=>{let t='column,decision,same_as,note,date_obs,target,ra,dec\\n',bad='';
 cards.forEach(c=>{const d=choice(c);if(!d)return;const s=d=='same'?c.querySelector('select').value:'';
 if(d=='same'&&!Number(s))bad=c.querySelector('h2').textContent;const q=c.querySelector('input[type=text]').value.replace(/"/g,'""');
-t+=c.dataset.column+','+d+','+s+',"'+q+'",'+OBS+'\\n'});
+const k=c.dataset;t+=k.column+','+d+','+s+',"'+q+'",'+OBS+','+(k.target||'')+','+(k.ra||'')+','+(k.dec||'')+'\\n'});
+if(window.clicked)clicked.filter(p=>p.fresh).forEach(p=>{t+=p.col.toFixed(1)+',real,,"clicked on the image",'+OBS+','+p.kind+','+p.ra+','+p.dec+'\\n'});
 if(bad){alert('Choose the other object for: '+bad);return}const a=document.createElement('a');
 a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download=FILE;a.click()};"""
 
@@ -147,6 +151,56 @@ def _sky_panels(solution, field, columns):
     return whole, thumbs
 
 
+CLICK_SCRIPT = """const K=__K__,clicked=window.clicked=[],pic=document.getElementById('sky'),svg=document.getElementById('over'),
+box=document.getElementById('skybox'),list=document.getElementById('clicks');
+function place(e,n){const t=K.pa*Math.PI/180,s=e*Math.sin(t)+n*Math.cos(t),q=e*Math.cos(t)-n*Math.sin(t);
+return {col:K.col+K.dir*(s-K.s)/K.scale,off:q-K.offset}}
+function xy(e,n){return [(K.n/2-e/K.pix)*K.zoom,(K.n/2-n/K.pix)*K.zoom]}
+function draw(){let h='';const t=K.pa*Math.PI/180;for(const w of [-1,1]){const q=K.offset+w,a=xy(-300*Math.sin(t)+q*Math.cos(t),-300*Math.cos(t)-q*Math.sin(t)),
+b=xy(300*Math.sin(t)+q*Math.cos(t),300*Math.cos(t)-q*Math.sin(t));h+=`<line x1=${a[0]} y1=${a[1]} x2=${b[0]} y2=${b[1]} stroke=white opacity=.6 />`}
+K.objects.forEach((o,i)=>{const p=xy(o[1],o[2]);h+=`<circle cx=${p[0]} cy=${p[1]} r=9 fill=none stroke=orange stroke-width=1.5 /><text x=${p[0]+12} y=${p[1]-8} fill=orange font-size=15>${i+1}</text>`});
+clicked.forEach((p,i)=>{const c=xy(p.e,p.n);h+=`<circle cx=${c[0]} cy=${c[1]} r=6 fill=none stroke=cyan stroke-width=2.5 /><text x=${c[0]+9} y=${c[1]+16} fill=cyan font-size=16>${'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[i%26]}</text>`});
+svg.innerHTML=h;
+list.innerHTML=clicked.map((p,i)=>`<li>${'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[i%26]}: `+(p.ra?`RA ${p.ra}, Dec ${p.dec}, `:'')+`column ${p.col.toFixed(0)}, ${Math.abs(p.off).toFixed(1)}&Prime; from the slit centre. <b>${p.say}</b> `+
+(p.on?`<label><select data-i=${i}><option${p.kind=='primary'?' selected':''}>primary</option><option${p.kind=='secondary'?' selected':''}>secondary</option></select></label>`:'')+`<button data-x=${i}>Remove</button></li>`).join('')}
+function tag(p,on){if(!p.card)return;if(on)p.card.dataset.target=p.kind;else delete p.card.dataset.target}
+pic.parentNode.addEventListener('click',ev=>{const r=pic.getBoundingClientRect(),e=(K.n/2-(ev.clientX-r.left)/K.zoom)*K.pix,n=(K.n/2-(ev.clientY-r.top)/K.zoom)*K.pix,
+w=place(e,n),p={e,n,...w,kind:clicked.some(c=>c.on)?'secondary':'primary',ra:'',dec:''};
+if(K.ra!==null){p.dec=(K.dec+n/3600).toFixed(6);p.ra=(K.ra+e/3600/Math.cos(K.dec*Math.PI/180)).toFixed(6)}
+p.on=Math.abs(p.off)<=K.reach&&p.col>=K.min&&p.col<=K.max;p.fresh=false;
+if(!p.on)p.say='Not on the slit: nothing is saved.';else{let b=null,d=6;cards.forEach(c=>{const x=Math.abs(Number(c.dataset.column)-p.col);if(x<=d){d=x;b=c}});
+if(b){p.card=b;tag(p,true);if(!choice(b))b.querySelector('[value=real]').checked=true;p.say='Same as candidate '+b.querySelector('h2').textContent+' (marked '+choice(b).replace('_',' ')+').';show()}
+else{p.fresh=true;p.say='New object: will be extracted here.'}}clicked.push(p);draw()});
+list.addEventListener('click',ev=>{if(ev.target.dataset.x!==undefined){tag(clicked.splice(Number(ev.target.dataset.x),1)[0],false);draw()}});
+list.addEventListener('change',ev=>{const p=clicked[Number(ev.target.dataset.i)];p.kind=ev.target.value;tag(p,true)});
+box.scrollLeft=K.n*K.zoom/2-box.clientWidth/2;box.scrollTop=K.n*K.zoom/2-box.clientHeight/2;draw();"""
+CLICK_ZOOM = 2.5         # screen pixels per image pixel
+CLICK_REACH = 2.0        # arcsec from the slit centre: half the slit plus half the seeing
+
+
+def _click_panel(solution, field, columns) -> str:
+    """Zoomed sky image on which the observer marks objects; clicks are turned into detector columns (007 US3)."""
+    import matplotlib.pyplot as plt
+    from .slit_identify import display_image
+    buf, n = io.BytesIO(), field.cube.shape[-1]
+    rgb = display_image(field.cube, field.bands)
+    plt.imsave(buf, rgb, format="png", origin="lower", cmap=None if rgb.ndim == 3 else "gray")
+    e, north = solution.offsets(np.asarray(columns, float))
+    side = CLICK_ZOOM * n
+    known = dict(n=n, zoom=CLICK_ZOOM, pix=field.pixscale, pa=solution.pa, offset=solution.offset, s=solution.s_ref, col=solution.col_ref,
+                 dir=solution.direction, scale=solution.scale, reach=CLICK_REACH, min=solution.col_min, max=solution.col_max or 1e9,
+                 ra=float(solution.ra0) if np.isfinite(solution.ra0) else None, dec=float(solution.dec0) if np.isfinite(solution.dec0) else None,
+                 objects=[[float(c), float(a), float(b)] for c, a, b in zip(columns, e, north)])
+    data = base64.b64encode(buf.getvalue()).decode()
+    return (f'<h2>Click your targets</h2><p>Optional. Scroll the image and click an object: the page shows which detector column it falls on. '
+            f'Orange: listed candidates. Cyan: your clicks. Clicked objects are saved with the decisions and extracted.</p>'
+            f'<div id="skybox" style="height:560px;overflow:auto;border:1px solid #ccc"><div style="position:relative;width:{side:.0f}px;height:{side:.0f}px;'
+            f'cursor:crosshair"><img id="sky" alt="Sky image to click on" src="data:image/png;base64,{data}" style="width:{side:.0f}px;height:{side:.0f}px;'
+            f'max-width:none;image-rendering:pixelated;display:block"><svg id="over" style="position:absolute;left:0;top:0" width="{side:.0f}" height="{side:.0f}">'
+            f'</svg></div></div><ul id="clicks"></ul>'
+            '<script type="application/json" id="clickdata">' + json.dumps(known) + '</script>')
+
+
 def _number(v) -> str:
     return f"{v:.1f}" if np.isfinite(v) else "&ndash;"
 
@@ -175,7 +229,8 @@ def _apply_command(reduced_dir: Path) -> str:
 def _order(row):
     """Not extracted and undecided first, by joint z; main-search z is unreliable in a crowded slit."""
     zj, zl = float(row["z_joint"]), float(row["z_loop"])
-    return (bool(row["extracted"]), not np.isfinite(zj), -zj if np.isfinite(zj) else -zl)
+    zi = float(row.get("z_image", np.nan))
+    return (bool(row["extracted"]), not np.isfinite(zj), -zj if np.isfinite(zj) else -zl if np.isfinite(zl) else -np.nan_to_num(zi))
 
 
 def _card(i, row, strip, thumb, objects, bands, mask_z, columns, blind) -> str:
@@ -185,6 +240,10 @@ def _card(i, row, strip, thumb, objects, bands, mask_z, columns, blind) -> str:
         found = "main search (too bright for the joint search, which looks for faint sources beside it)"
     facts = [f"Found by {found}", f"z main {_number(row['z_loop'])}",
              f"z joint {_number(row['z_joint'])}", "extracted" if row["extracted"] else "not extracted"]
+    if np.isfinite(float(row.get("z_image", np.nan))):
+        facts.insert(1, f"z at the image position {_number(row['z_image'])}")
+    if str(row.get("target", "") or ""):
+        facts.insert(0, f"<b>{html.escape(str(row['target']))} target</b>")
     if blind:
         facts = []
     elif row["n_negative"] >= 0:
@@ -205,7 +264,8 @@ def _card(i, row, strip, thumb, objects, bands, mask_z, columns, blind) -> str:
                      f'{v.replace("_", " ")}</label>' for v in DECISIONS)
     radios = radios.replace("> same</label>", f"> same as</label> <select aria-label=\"Same object as\"><option>choose</option>{options}</select>&emsp;")
     sky = f'<img class="thumb" src="{thumb}" alt="Sky image at candidate {i + 1}">' if thumb else ""
-    return (f'<section class="card" data-column="{column:.1f}"><h2>{i + 1}. Column {column:.0f}</h2>'
+    tag = f' data-target="{html.escape(str(row["target"]), quote=True)}"' if str(row.get("target", "") or "") else ""
+    return (f'<section class="card" data-column="{column:.1f}"{tag}><h2>{i + 1}. Column {column:.0f}</h2>'
             f'<p class="facts">{" &middot; ".join(facts)}</p>{flags}<div class="row">'
             f'<img class="strip" src="{strip}" alt="2D frame along candidate {i + 1}">{sky}</div><p>{radios}</p>'
             f'<input type="text" aria-label="Note" placeholder="Note" value="{html.escape(str(row["note"]), quote=True)}">'
@@ -228,7 +288,7 @@ def review_frame(reduced_dir, frame: str, config: Optional[Dict] = None, blind: 
 
     ``blind`` (default: ``review.blind``) hides significances and flags and sorts by column, for marks used as a test.
     """
-    from .slit_identify import identify_objects, match_frame
+    from .slit_identify import SlitSolution, identify_objects, match_frame
     from .spectrum_plots import use_project_style
     reduced_dir, config = Path(reduced_dir), config or {}
     table_path = reduced_dir / "review" / f"{frame}_candidates.ecsv"
@@ -245,16 +305,19 @@ def review_frame(reduced_dir, frame: str, config: Optional[Dict] = None, blind: 
 
     warm = ("<p class=\"check\">The detector was warm: the dark signal is far above normal and hides faint sources. An empty list "
             "does not mean an empty slit.</p>" if head.get("WARMDET") else "")
-    objects, bands, whole, thumbs, field, solution = None, [], "", [], None, None
+    objects, bands, whole, thumbs, field, solution, click = None, [], "", [], None, None, ""
     note = "No image was chosen (<code>identify.image_source</code>), so only the 2D frame is shown."
     use_project_style()
     try:
         field = load_field_image(config.get("identify") or {}, head, reduced_dir / "images")
         if field is not None and rows:
-            solution, bands = match_frame(reduced_dir, frame, field), field.bands
+            stored = table.meta.get("slit")              # placement used by the reduction (007)
+            solution = SlitSolution(**stored) if stored else match_frame(reduced_dir, frame, field)
+            bands = field.bands
             columns = [float(r["column"]) for r in rows]
             objects = identify_objects(solution, columns, field.cube, field.pixscale, bands, zeropoints=field.zeropoints)
             whole, thumbs = _sky_panels(solution, field, columns)
+            click = _click_panel(solution, field, columns)
             how = "Slit angle and direction taken from the header, position fitted to the image" if solution.from_header else "Slit matched to the image"
             note = (f"{how} ({html.escape(field.source)}): position angle {solution.pa:.1f}&deg;, "
                     f"correlation {solution.correlation:.2f}, next best {solution.runner_up:.2f}.")
@@ -279,6 +342,7 @@ def review_frame(reduced_dir, frame: str, config: Optional[Dict] = None, blind: 
     command = html.escape(_apply_command(reduced_dir))
     whole = f'<img src="{whole}" alt="Slit on the sky image with numbered candidates">' if whole else ""
     script = SCRIPT.replace("__FILE__", json.dumps(csv_name)).replace("__OBS__", json.dumps(when))
+    clicker = CLICK_SCRIPT.replace("__K__", "JSON.parse(document.getElementById('clickdata').textContent)") if click else ""
     page = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Review {name}</title>
 <meta name="viewport" content="width=device-width,initial-scale=1"><style>{CSS}</style></head><body><header>
 <h1>{name}: which candidates are real?</h1>
@@ -289,9 +353,9 @@ source is a <b>horizontal</b> line between the dashes along most of the frame. D
 <li>Press <b>Save decisions</b> at the bottom. The file goes to your downloads folder.</li>
 <li>Do the same on the other pages (<a href="index.html">all frames</a>), then run:<br><code id="cmd">{command}</code>
 <button id="copy">Copy</button><br>Objects marked real are extracted; those marked not real or same are dropped.</li></ol>
-{whole}</header><main>{"".join(cards) or "<p>No candidates.</p>"}</main>
+{whole}{click}</header><main>{"".join(cards) or "<p>No candidates.</p>"}</main>
 <div id="bar"><span id="count"></span> <button id="save">Save decisions</button></div>
-<script>{script}</script></body></html>"""
+<script>{script}{clicker}</script></body></html>"""
     out = reduced_dir / "review" / f"{frame}_review.html"
     out.write_text(page, encoding="utf-8")
     return out

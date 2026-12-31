@@ -11,6 +11,7 @@ from scipy.ndimage import median_filter
 
 BLOCK = 512       # rows
 WIDTH = 31        # columns; structure broader than this is not a defect
+JOINT_REACH = 8   # columns either side of the joint between the two amplifiers
 
 
 def flat_defects(response: np.ndarray, saturated: np.ndarray, geometry, *, depth: float) -> Optional[List[Tuple[int, float]]]:
@@ -41,6 +42,8 @@ def flat_defects(response: np.ndarray, saturated: np.ndarray, geometry, *, depth
 def _strength(a: dict, b: dict) -> Tuple[float, float]:
     if np.isfinite(a["z_joint"]) and np.isfinite(b["z_joint"]):
         return a["z_joint"], b["z_joint"]
+    if not np.isfinite([a["z_loop"], a["z_joint"]]).any() or not np.isfinite([b["z_loop"], b["z_joint"]]).any():
+        return tuple(float(np.nanmax([0.0, r["z_loop"], r["z_joint"], r.get("z_image", np.nan)])) for r in (a, b))
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
         return np.nanmax([a["z_loop"], a["z_joint"]]), np.nanmax([b["z_loop"], b["z_joint"]])
@@ -70,6 +73,8 @@ def add_stars(rows: List[dict], east, north, stars, field, radius: float) -> Non
 def add_evidence(rows: List[dict], defects: Optional[List[Tuple[int, float]]], config: dict) -> None:
     """Add flags and their numbers to the candidate rows in place."""
     for r in rows:
+        if abs(r["column"] - r.get("amplifier_joint", -np.inf)) <= JOINT_REACH:
+            r["flags"] = r["flags"] + ["amplifier_joint"]
         r.update(defect_col=np.nan, defect_depth=np.nan, overlap_with=np.nan, overlap_share=np.nan,
                  not_checked=["defect"] if defects is None else [])
         near = [(float(np.mean(np.abs(r["track"] - c) <= config["defect_distance"])), d, c) for c, d in defects or ()]

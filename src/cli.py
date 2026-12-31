@@ -488,7 +488,7 @@ def cmd_apply(args):
             table = Table.read(path)
             marks = merge_decisions(read_decisions(decisions_path(out, frame)), new.get(frame, []))
             rows = [dict(column=float(c), decision='', note='', same_as=float('nan')) for c in table['column']]
-            for d in apply_decisions(rows, marks):
+            for d in (d for d in apply_decisions(rows, marks) if not d.get('target')):      # clicked places become candidates
                 logger.warning(f"{frame}: the decision about column {d['column']:.0f} matches no candidate")
             check_same(rows)
             before = ['' if hasattr(d, 'mask') else str(d) for d in table['decision']]
