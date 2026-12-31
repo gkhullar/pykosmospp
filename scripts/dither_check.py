@@ -1,9 +1,10 @@
 """Judgement-free test of the candidate list: sources move with the telescope, detector defects do not.
 
-    python scripts/dither_check.py REDUCED_DIR "science.0001,science.0002 | science.0003,science.0004" [--out PREFIX]
+    python scripts/dither_check.py REDUCED_DIR "science.0001,science.0002 | science.0003,science.0004" --offset 11.5
 
-Frames of one telescope position are joined by commas; positions are separated by ``|``. The shift is measured from the
-candidates themselves. Writes PREFIX.csv and PREFIX.png and prints how the flags compare. It changes no reduction.
+Frames of one telescope position are joined by commas; positions are separated by ``|``. ``--offset`` is the
+distance along the slit in arcsec, from the log or the header; only its sign and the last few columns are then taken from the data.
+Without it the shift is measured from the candidates alone, which fails if defects outnumber the sources. Writes PREFIX.csv and PREFIX.png and prints how the flags compare. It changes no reduction.
 """
 
 import argparse
@@ -16,6 +17,7 @@ from astropy.table import Table
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 COLOURS = dict(sky="#2a78d6", detector="#e34948", unclear="#8a8a86")
+SCALE = 0.259     # arcsec per column
 MARKERS = dict(sky="o", detector="s", unclear="x")
 LABELS = dict(sky="repeats at the shifted column (source)", detector="repeats at the same column (defect)", unclear="neither, or both")
 
@@ -27,20 +29,22 @@ def load(folder: Path, frame: str) -> dict:
     return dict(frame=frame, x=np.array(t["column"], float), z=z, flags=flags, extracted=np.array([str(e) == "True" for e in t["extracted"]]))
 
 
-def shift(a: dict, b: dict, limit: float = 120.0) -> float:
-    """Columns from ``a`` to ``b`` that line up the most significant candidates."""
+def shift(a: dict, b: dict, expected: float = None, limit: float = 120.0) -> float:
+    """Columns from ``a`` to ``b`` that line up the most significant candidates, within 5 of +-``expected`` if given."""
     grid = np.arange(-limit, limit + .1, .5)
+    if expected is not None:
+        grid = grid[np.abs(np.abs(grid) - expected) <= 5]
     score = [sum(np.exp(-.5 * (np.abs(b["x"] - x - s).min() / 3) ** 2) * min(z, 40) for x, z in zip(a["x"], a["z"])) for s in grid]
     return float(grid[int(np.argmax(score))])
 
 
-def classify(positions, tol: float = 6.0):
+def classify(positions, expected: float = None, tol: float = 6.0):
     """Rows (frame, column, z, flags, extracted, verdict, matches at the sky shift, at the same column, frames compared)."""
     rows, chance, rng = [], [], np.random.default_rng(0)
     for i, group in enumerate(positions):
         others = [f for j, g in enumerate(positions) if j != i for f in g]
         for a in group:
-            moves = {b["frame"]: shift(a, b) for b in others}
+            moves = {b["frame"]: shift(a, b, expected) for b in others}
             hit = lambda b, x: np.abs(b["x"] - x).min() <= tol
             chance.append(np.mean([all(hit(b, c) for b in others) for c in rng.uniform(a["x"].min(), a["x"].max(), 2000)]))
             for x, z, flags, ext in zip(a["x"], a["z"], a["flags"], a["extracted"]):
@@ -83,12 +87,16 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("folder", type=Path)
     p.add_argument("positions")
+    p.add_argument("--offset", type=float, help="arcsec between two positions")
     p.add_argument("--out", default=None)
     a = p.parse_args()
     positions = [[load(a.folder, f.strip()) for f in g.split(",")] for g in a.positions.split("|")]
     if len(positions) < 2:
         p.error("give at least two telescope positions, separated by |")
-    rows, chance = classify(positions)
+    if a.offset is not None and len(positions) != 2:
+        p.error("--offset needs exactly two positions")
+    expected = None if a.offset is None else abs(a.offset) / SCALE
+    rows, chance = classify(positions, expected)
     out = Path(a.out) if a.out else a.folder / "review" / "dither_check"
     with open(f"{out}.csv", "w", newline="") as f:
         w = csv.DictWriter(f, rows[0])
@@ -96,7 +104,7 @@ def main():
         w.writerows(rows)
     plot(rows, f"{out}.png", chance)
     for f in positions[1]:
-        print(f"shift {positions[0][0]['frame']} -> {f['frame']}: {shift(positions[0][0], f):+.1f} columns")
+        print(f"shift {positions[0][0]['frame']} -> {f['frame']}: {shift(positions[0][0], f, expected):+.1f} columns")
     print(f"chance of a match in every compared frame: {chance:.0%}")
     for kind in COLOURS:
         sel = [r for r in rows if r["verdict"] == kind]

@@ -22,3 +22,12 @@ def test_sources_move_and_defects_stay():
     assert [verdict["a", c] for c in (600, 700, 960, 1200, 1500)] == ["detector", "detector", "sky", "sky", "unclear"]
     assert [verdict["b", c] for c in (601, 699, 916, 1157)] == ["detector", "detector", "sky", "sky"]
     assert 0 <= chance < 0.3
+
+
+def test_logged_offset_wins_over_strong_defects():
+    a = _frame("a", [600, 700, 720, 960], [30, 30, 30, 20])                     # three strong defects, one source
+    b = _frame("b", [600, 700, 720, 916], [30, 30, 30, 20])
+    assert shift(a, b) == 0
+    assert abs(shift(a, b, expected=44.4) + 44) <= 1
+    verdict = {round(r["column"]): r["verdict"] for r in classify([[a], [b]], 44.4)[0] if r["frame"] == "a"}
+    assert verdict == {600: "detector", 700: "detector", 720: "detector", 960: "sky"}

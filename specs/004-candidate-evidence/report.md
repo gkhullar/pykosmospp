@@ -5,7 +5,7 @@ Dates are UT. Commands are given so that each number can be repeated.
 ## 1. Two telescope positions decide which candidates are real (T018, T019)
 
 On 2025-02-01 both targets were observed at two positions along the slit. A source moves by the offset; a detector defect stays.
-`python scripts/dither_check.py REDUCED "science.0012,science.0031 | science.0025,science.0028"`
+`python scripts/dither_check.py REDUCED "science.0012,science.0031 | science.0025,science.0028" --offset 11.5`
 
 | | Offset | Repeats at shifted column | Repeats at same column | Neither, or both |
 |---|---|---|---|---|
@@ -39,4 +39,25 @@ the six survey images of the tuning nights, every star with an obvious flat core
 
 ## 4. Held-out nights (T021)
 
-Not searched yet.
+Searched once on 2026-12-31 with the limits of commit `eba3aee`: 2025-02-08 (1 exposure) and 2025-03-03 (7 exposures, 2 pointings).
+
+**Completeness.** 48 curved sources (drift 17 columns, FWHM 6.1 columns) were added to six copies of raw frames of 2025-03-03.
+A candidate within 6 columns counts as listed. At 5 of the 48 places there was already a candidate before.
+
+| Optimal S/N, whole frame | 10 | 15 | 20 | 30 |
+|---|---|---|---|---|
+| Listed for review | 3 of 12 | 6 of 12 | 9 of 12 | 12 of 12 |
+| Extracted without review | 0 | 0 | 0 | 0 |
+
+**What held**: all 8 frames were reduced without a change; arc residuals 0.02–0.05 Å and sky-line residuals 0.09–0.25 Å; the
+brightest trace of pointing 2 moves by 51.5 columns (13.3″), and the header offset is 13.4″.
+
+**What did not hold**
+
+- Automatic extraction is less pure than on the tuning night: at least 6 of 20 extractions look false (detector defects and the end
+  of the slit). `extraction.min_z` = 15 does not transfer. Until reviewed, such spectra carry `REVSTAT = none`.
+- The slit match is ambiguous on 7 of 8 frames, so there the star check says "not checked". The match needs several objects on the slit.
+- `dither_check.py` first measured the offset from the candidates alone and locked onto the defects. It now takes the logged offset. This
+  tool sets no limit of the pipeline.
+
+**Open**: flags against the observer's marks (T025). The candidates are not discussed here so that the marking stays blind.

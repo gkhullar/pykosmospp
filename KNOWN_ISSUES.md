@@ -1,13 +1,13 @@
 # Known Issues — pyKOSMOS++
 
-**Last updated**: 2026-12-31 · **Constitution**: v1.2.1 · **State**: 004 implemented; held-out nights not yet searched
+**Last updated**: 2026-12-31 · **Constitution**: v1.2.1 · **State**: 004 implemented; held-out nights searched once, waiting for the observer's marks
 
 ## Test status (honest, no skips)
 
 | | Count |
 |---|---|
-| Tests | 294 |
-| Passed | 253 |
+| Tests | 295 |
+| Passed | 254 |
 | Failed | 35 (one of them at random) |
 | Errors | 6 |
 | **Skipped** | **0** (constitution VII; enforced by `tests/conftest.py`) |
@@ -39,9 +39,9 @@ Owner: user + next session. Target tasks are in `specs/001-galaxy-spec-pipeline/
 | Blueward of 5461 Å and redward of 8854 Å | Wavelengths are extrapolated (`wave_extrapolated` column), no arc or sky line constrains them; error may reach a few Å. |
 | Strong OH residuals | Redward of ~7200 Å, worst at 8280–8350 and 8760–8840 Å. The noise model does not include them. |
 | Amplifier step at column 1024 | Sky level differs by 5–10% across it after flat-fielding; the object at x ≈ 1015 lies on it and needs a visual check. |
-| Slit identification | Needs several objects on the slit. Of 18 synthetic fields, 17 were recovered to <1 arcsec and one was correctly called ambiguous; no wrong field was accepted. Real data: one field only. |
+| Slit identification | Needs several objects on the slit: ambiguous on 7 of 8 held-out frames. Of 18 synthetic fields, 17 were recovered to <1 arcsec and one was correctly called ambiguous; no wrong field was accepted. Real data: one field only. |
 | `src/extraction/deblend.py` | Python API only. Interpolated coadds have correlated pixels. Close neighbours share the wavelength solution of the nearest extracted trace. |
-| `extraction.min_z = 15` | Tuned on these two frames only. |
+| `extraction.min_z = 15` | Does not transfer: on held-out nights at least 6 of 20 automatic extractions look false. Review before use (004 report §4). |
 | Line-only detections | Written to `*_candidates.ecsv` if traced, not extracted: on single frames most are sky residuals at the slit edges. |
 | 002 injection harness and `load_real_frame` | Still use gain 1.4 / read noise 3.7 (`src/conventions.py`); synthetic tests are self-consistent, real-frame injection S/N is not until updated. |
 | `tests/integration/test_pipeline_e2e.py` | Still cannot run (undefined fixture `test_dataset`, old result attributes); needs rewriting for the new products. |
@@ -53,7 +53,7 @@ Owner: user + next session. Target tasks are in `specs/001-galaxy-spec-pipeline/
 | Sky-line residuals | Spectra are noisier on sky lines than pyKOSMOS with wide local sky windows (1.2–1.7×; 003 report §4). Local sky at the object should be tried (003/T019). |
 | Errors | 1.3–1.4× too small between sky lines on real frames (same report). |
 | False candidates | 12–13 per frame beyond the extracted objects. By design; decide on the review page. |
-| Joint search tuned and tested on the same two frames | Held-out nights are fixed (`specs/004-candidate-evidence/nights.md`), search pending. |
+| Joint search tuned and tested on the same two frames | Searched on two held-out nights: added sources are listed in 12 of 12 cases at S/N_opt 30, 9 of 12 at 20, 6 of 12 at 15 (004 report §4). |
 | Human truth | Marked for both frames (003/T017, `tests/fixtures/truth/`). It covers listed candidates only. |
 | Only one set-up is tested | Red disperser, 2.0-low slit, 1×1 binning. Others stop with a message (004/T004); support is planned as feature 005. |
 | CONFIRMED depends on what else is in the slit | With six sources of S/N_opt 60–250 injected, the five real objects keep CONFIRMED in 26 of 60 cases, against 10 of 10 without. They stay listed, so check the review page (004). |
