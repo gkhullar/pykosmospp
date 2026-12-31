@@ -19,6 +19,8 @@ Everything from 2026-12-30 on, starting with feature 004 and tests on many night
 - `REVSTAT` keyword: whether the candidates of a frame were reviewed
 - `scripts/dither_check.py`: test candidates by their motion between two telescope positions
 
+- Tutorial of the review on a synthetic night, written by `scripts/practice_night.py`
+
 ### Added (feature 007)
 - Objects the image shows on the slit are candidates, also when blended with a brighter neighbour (`image_candidates` settings)
 - Close pairs that the image shows are extracted together, so neither spectrum contains the other's light (`JOINTFIT` keyword)
@@ -29,6 +31,12 @@ Everything from 2026-12-30 on, starting with feature 004 and tests on many night
 
 ### Fixed
 - Reducing a frame again left its older spectra in the folder if a trace had moved by a few columns
+- `kosmos-reduce calibrate` failed on every night; `--validate-only` ended with a traceback on incomplete ones
+- `validate_calibrations` rejected every flat; `CalibrationSet` failed on every frame
+- Flats, arcs and science frames with a leftover `IMAGETYP` are accepted by the frame classes, as in the pipeline
+- `get_arc_template_name`, `detect_arc_lines` and three plotting functions (see 001/T201)
+- All tests pass: the 35 failures and 6 errors of the first version are closed, and one test reduces a night with known content from raw
+  frames to spectra
 
 ### Changed
 - Review page and `identify`: if the light alone does not place the slit securely, its angle and direction now come from the header

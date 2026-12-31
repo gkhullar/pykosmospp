@@ -23,26 +23,18 @@ class TestArcLineIdentification:
     def test_detect_arc_lines_basic(self):
         """Test basic arc line detection."""
         # Create synthetic arc spectrum with known lines
-        data = np.ones((1000, 50)) * 100  # Background
+        data = np.random.default_rng(0).normal(100, 5, (1000, 50))  # Background; the lamp fills the slit
         
         # Add emission lines at known positions
         line_positions = [200, 400, 600, 800]
         for pos in line_positions:
-            y = np.arange(50)
-            for i in range(max(0, pos-10), min(1000, pos+10)):
-                spatial_profile = np.exp(-((y - 25) / 2)**2)
-                spectral_profile = np.exp(-((i - pos) / 1.5)**2)
-                data[i, :] += spatial_profile * spectral_profile * 5000
+            data += 5000 * np.exp(-((np.arange(1000) - pos) / 1.5)**2)[:, None]
         
         from astropy.nddata import CCDData
         ccd_data = CCDData(data, unit='adu')
         pixel_positions, intensities = detect_arc_lines(ccd_data, detection_threshold=5.0)
         
-        assert len(pixel_positions) >= 3, "Should detect multiple arc lines"
-        # Check that detected lines are near expected positions
-        detected_positions = pixel_positions
-        for expected in line_positions:
-            assert any(np.abs(pos - expected) < 20 for pos in detected_positions)
+        np.testing.assert_allclose(pixel_positions, line_positions, atol=0.1)
 
 
 class TestLineMatching:
@@ -50,25 +42,21 @@ class TestLineMatching:
     
     def test_match_lines_to_catalog(self):
         """Test matching detected lines to catalog."""
-        # Simulated detected line pixel positions
-        pixel_positions = np.array([100.0, 500.0, 900.0])
-        
-        # Use actual match_lines_to_catalog with lamp type
-        try:
-            matched_pixels, matched_waves, matched_intensities = match_lines_to_catalog(
-                pixel_positions,
-                lamp_type='cuar',
-                initial_dispersion=1.0,  # ~1 Å/pixel
-                wavelength_range=(4000, 6000),
-                match_tolerance=10.0
-            )
-            
-            assert len(matched_pixels) >= 0, "Should return arrays"
-            assert isinstance(matched_pixels, np.ndarray)
-            assert isinstance(matched_waves, np.ndarray)
-        except ValueError as e:
-            # If no matches found, that's acceptable for this test
-            pytest.fail(f"Linelist test skipped: {e}")
+        catalog, _ = load_linelist('cuar')
+        lines = catalog = np.unique(catalog[(catalog > 4000) & (catalog < 6000)])
+        lines = np.concatenate([lines[:1], lines[1:][np.diff(lines) > 6]])       # no blends
+        true_pixels = (lines - lines[0]) / 1.03
+        # one line that is not in the catalogue: more than the tolerance away from every line
+        gap = np.argmax(np.diff(catalog))
+        stray = (0.5 * (catalog[gap] + catalog[gap + 1]) - lines[0]) / 1.03
+
+        pixels, waves, intensities = match_lines_to_catalog(
+            np.sort(np.append(true_pixels, stray)), lamp_type='cuar', initial_dispersion=1.03,
+            wavelength_range=(lines[0], 6000), match_tolerance=2.0)
+
+        assert len(pixels) == len(lines) >= 10
+        assert stray not in pixels
+        np.testing.assert_allclose(waves, lines)
 
 
 class TestWavelengthSolutionFitting:
@@ -124,39 +112,24 @@ class TestWavelengthApplication:
     
     def test_apply_wavelength_to_spectrum(self):
         """Test applying wavelength solution to spectrum data."""
-        # Create synthetic 1D spectrum with known wavelength range
-        flux = np.random.normal(1000, 100, 500)
-        wavelength = np.arange(500) * u.Angstrom  # Placeholder
-        
-        spectrum = Spectrum1D(
-            flux=flux * u.electron,
-            spectral_axis=wavelength
-        )
-        
-        # Create mock wavelength solution
         from src.models import WavelengthSolution, ArcFrame
-        
-        mock_arc = ArcFrame(Path("mock.fits"))
-        coefficients = np.array([4000.0, 1.0, 0.0001])  # λ = 4000 + 1*x + 0.0001*x²
-        
+
+        flux = np.random.default_rng(0).normal(1000, 100, 500)
         solution = WavelengthSolution(
-            coefficients=coefficients,
+            coefficients=np.array([0.0001, 1.0, 4000.0]),        # 4000 + x + 0.0001 x^2, highest power first
             order=2,
-            arc_frame=mock_arc,
+            arc_frame=ArcFrame(Path("mock.fits")),
             n_lines_identified=20,
             rms_residual=0.05,
-            wavelength_range=(4000.0, 5000.0)
+            wavelength_range=(4000.0, 5000.0),
+            poly_type='polynomial'
         )
-        
-        # Apply wavelength solution - need flux and uncertainty arrays
-        calibrated = apply_wavelength_to_spectrum(
-            flux,
-            np.sqrt(np.abs(flux)),  # uncertainty
-            solution
-        )
-        
-        assert len(calibrated.spectral_axis) == 500
-        assert calibrated.spectral_axis[0].value > 4000  # Should start around 4000 Å
+
+        calibrated = apply_wavelength_to_spectrum(flux, np.sqrt(np.abs(flux)), solution)
+
+        pixels = np.arange(500)
+        np.testing.assert_allclose(calibrated.spectral_axis.value, 4000 + pixels + 0.0001 * pixels**2)
+        np.testing.assert_allclose(calibrated.flux.value, flux)
 
 
 class TestSpectralBinning:
@@ -166,7 +139,7 @@ class TestSpectralBinning:
         """Test spectral binning."""
         # Create high-res spectrum
         wavelength = np.linspace(4000, 6000, 2000) * u.Angstrom
-        flux = np.random.normal(1000, 100, 2000) * u.electron
+        flux = np.random.default_rng(0).normal(1000, 100, 2000) * u.electron
         
         spectrum = Spectrum1D(flux=flux, spectral_axis=wavelength)
         

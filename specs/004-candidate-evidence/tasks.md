@@ -46,7 +46,7 @@ fail before the code is written.
 
 ## Documentation
 
-- [ ] T022 Tutorial of the four steps, with screenshots that show no real target; configuration page
+- [x] T022 Tutorial of the four steps, with screenshots that show no real target (`docs/source/tutorials/review.rst`, `scripts/practice_night.py`); configuration page
 - [x] T023 CHANGELOG, KNOWN_ISSUES, README
 
 ## Observer

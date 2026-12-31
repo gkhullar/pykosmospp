@@ -84,7 +84,7 @@ def create_master_bias(bias_frames: List[BiasFrame],
     bias_frames : list of BiasFrame
         Bias frames to combine
     method : str
-        Combination method ('median' or 'mean')
+        Combination method (only 'median', sigma-clipped)
     clip_edges : bool, optional
         If True, automatically detect and clip vignetted edges (default: False)
     edge_detection_params : dict, optional
@@ -101,8 +101,9 @@ def create_master_bias(bias_frames: List[BiasFrame],
     flat field response drops to near zero. This should be applied
     consistently to bias, flat, and all science frames.
     """
-    # Convert to CCDData
-    ccd_list = [CCDData(frame.data, unit=u.electron) for frame in bias_frames]
+    if method != 'median':
+        raise ValueError(f"Unknown combination method: {method}. Only 'median' is available")
+    ccd_list = [CCDData(np.asarray(frame.data.data, float), unit=u.adu) for frame in bias_frames]
     
     # Combine
     combined = sigma_clipped_median_combine(ccd_list)
@@ -124,7 +125,8 @@ def create_master_bias(bias_frames: List[BiasFrame],
         n_combined=len(bias_frames),
         bias_level=bias_level,
         bias_stdev=bias_stdev,
-        provenance={'method': method, 'n_frames': len(bias_frames)}
+        provenance={'method': method, 'n_frames': len(bias_frames),
+                    'input_files': [frame.file_path.name for frame in bias_frames]}
     )
     
     return master_bias
@@ -145,7 +147,7 @@ def create_master_flat(flat_frames: List[FlatFrame],
     master_bias : MasterBias
         Master bias for subtraction
     method : str
-        Combination method ('median' or 'mean')
+        Combination method (only 'median', sigma-clipped)
     clip_edges : bool, optional
         If True, automatically detect and clip vignetted edges (default: True)
     edge_detection_params : dict, optional
@@ -173,11 +175,11 @@ def create_master_flat(flat_frames: List[FlatFrame],
     ...     # Apply same clipping to science frames
     ...     clipped_science = science_data[:, x_min:x_max]
     """
+    if method != 'median':
+        raise ValueError(f"Unknown combination method: {method}. Only 'median' is available")
     # Bias-subtract each flat
-    corrected_flats = []
-    for flat in flat_frames:
-        corrected = flat.data - master_bias.data.data
-        corrected_flats.append(CCDData(corrected, unit=u.electron))
+    corrected_flats = [CCDData(np.asarray(flat.data.data, float) - master_bias.data.data, unit=u.adu)
+                       for flat in flat_frames]
     
     # Combine
     combined = sigma_clipped_median_combine(corrected_flats)
@@ -237,6 +239,9 @@ def create_master_flat(flat_frames: List[FlatFrame],
         normalization_region=normalization_region,
         bad_pixel_fraction=bad_pixel_fraction,
         provenance={'method': method, 'n_frames': len(flat_frames), 
+                   'input_files': [frame.file_path.name for frame in flat_frames],
+                   'normalization_value': float(median_value),
+                   'saturated_fraction': float(np.mean([flat.detect_saturation()[1] for flat in flat_frames])),
                    'edges_clipped': clip_edges,
                    'edge_bounds': edge_bounds}
     )

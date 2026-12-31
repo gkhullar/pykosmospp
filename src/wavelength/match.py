@@ -102,7 +102,7 @@ def load_arc_template(lamp_type: str,
 
 
 def get_arc_template_name(lamp_type: str, header: Dict = None, 
-                          default_grating: str = '2-low', 
+                          default_grating: str = '2.0-low', 
                           default_arm: str = 'Red') -> Tuple[str, str, str]:
     """
     Automatically select appropriate arc template based on observation metadata.
@@ -112,9 +112,9 @@ def get_arc_template_name(lamp_type: str, header: Dict = None,
     lamp_type : str
         Lamp type keyword (e.g., 'argon', 'henear', 'cuar')
     header : dict, optional
-        FITS header with grating/arm information
+        FITS header with grating/arm information (SLIT and DISPERSR on KOSMOS)
     default_grating : str, optional
-        Default grating to use if not found in header (default: '2-low')
+        Default grating to use if not found in header (default: '2.0-low')
     default_arm : str, optional
         Default spectrograph arm if not found in header (default: 'Red')
         
@@ -129,7 +129,7 @@ def get_arc_template_name(lamp_type: str, header: Dict = None,
         
     Notes
     -----
-    - If header unavailable, uses provided defaults (default: '2-low', 'Red')
+    - If header unavailable, uses provided defaults (default: '2.0-low', 'Red')
     - Lamp type mapping:
         * 'argon', 'ar' -> 'Ar'
         * 'krypton', 'kr' -> 'Kr'
@@ -157,7 +157,7 @@ def get_arc_template_name(lamp_type: str, header: Dict = None,
     
     if header is not None:
         # Try to extract grating info from header
-        grating_keyword = header.get('GRATING', header.get('GRISM', ''))
+        grating_keyword = header.get('SLIT') or header.get('GRATING', header.get('GRISM', ''))
         if grating_keyword and str(grating_keyword).strip() and str(grating_keyword).lower() != 'none':
             # Only override default if header has meaningful value
             grating_str = str(grating_keyword).lower()
@@ -170,7 +170,7 @@ def get_arc_template_name(lamp_type: str, header: Dict = None,
             # else: keep default_grating
         
         # Try to extract arm info
-        arm_keyword = header.get('ARM', header.get('FILTER', ''))
+        arm_keyword = header.get('DISPERSR') or header.get('ARM', header.get('FILTER', ''))
         if arm_keyword and str(arm_keyword).strip() and str(arm_keyword).lower() not in ['none', 'empty', 'empty1']:
             # Only override default if header has meaningful value
             if 'red' in str(arm_keyword).lower():

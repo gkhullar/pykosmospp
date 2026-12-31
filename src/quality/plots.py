@@ -78,20 +78,20 @@ def plot_2d_spectrum(
         vmax=np.log10(vmax)
     )
     
-    ax.set_xlabel(r'Spectral Pixel')
-    ax.set_ylabel(r'Spatial Pixel')
+    ax.set_xlabel(r'Spatial Pixel (column)')
+    ax.set_ylabel(r'Spectral Pixel (row)')
     if title:
         ax.set_title(title)
     
     cbar = plt.colorbar(im, ax=ax)
-    cbar.set_label(r'$\\log_{10}$(Flux) [e$^-$]')
+    cbar.set_label(r'$\log_{10}$(Flux) [e$^-$]')
     
     # Overlay traces if available
     if spectrum_2d.traces:
         for trace in spectrum_2d.traces:
             ax.plot(
-                trace.spectral_pixels,
                 trace.spatial_positions,
+                trace.spectral_pixels,
                 'r-',
                 linewidth=1,
                 alpha=0.7
@@ -200,14 +200,14 @@ def plot_extraction_profile(
     
     # Select spectral slice
     if spectral_slice is None:
-        spectral_slice = spectrum_2d.data.shape[1] // 2
+        spectral_slice = spectrum_2d.data.shape[0] // 2
     
     # Get trace position at this slice
     trace_idx = np.argmin(np.abs(trace.spectral_pixels - spectral_slice))
     trace_center = trace.spatial_positions[trace_idx]
     
     # Extract spatial profile
-    spatial_data = spectrum_2d.data[:, spectral_slice]
+    spatial_data = spectrum_2d.data[spectral_slice]
     spatial_pixels = np.arange(len(spatial_data))
     
     # Plot data
@@ -216,13 +216,11 @@ def plot_extraction_profile(
     
     # Plot fitted profile if available
     if trace.spatial_profile is not None:
-        profile_model = trace.spatial_profile.evaluate(spatial_pixels)
+        profile_model = trace.spatial_profile.evaluate(spatial_pixels - trace_center)      # the profile is relative to the trace
         ax.plot(spatial_pixels, profile_model, 'r-', linewidth=2,
                 label=f'Fit ({trace.spatial_profile.profile_type})')
-        
-        # Mark center
-        ax.axvline(trace_center, color='blue', linestyle='--',
-                   linewidth=1, alpha=0.7, label='Trace Center')
+
+    ax.axvline(trace_center, color='blue', linestyle='--', linewidth=1, alpha=0.7, label='Trace Center')
     
     ax.set_xlabel(r'Spatial Pixel')
     ax.set_ylabel(r'Flux [e$^-$]')
@@ -272,14 +270,14 @@ def plot_sky_subtraction(
         origin='lower',
         cmap='viridis'
     )
-    axes[0].set_ylabel(r'Spatial Pixel')
+    axes[0].set_ylabel(r'Spectral Pixel (row)')
     axes[0].set_title(r'Original')
-    plt.colorbar(im1, ax=axes[0], label=r'$\\log_{10}$(Flux)')
+    plt.colorbar(im1, ax=axes[0], label=r'$\log_{10}$(Flux)')
     
     # Overlay traces to show sky regions
     if spectrum_2d.traces:
         for trace in spectrum_2d.traces:
-            axes[0].plot(trace.spectral_pixels, trace.spatial_positions,
+            axes[0].plot(trace.spatial_positions, trace.spectral_pixels,
                          'r-', linewidth=1, alpha=0.7)
     
     # Middle: Sky model
@@ -289,9 +287,9 @@ def plot_sky_subtraction(
         origin='lower',
         cmap='viridis'
     )
-    axes[1].set_ylabel(r'Spatial Pixel')
+    axes[1].set_ylabel(r'Spectral Pixel (row)')
     axes[1].set_title(r'Sky Background Model')
-    plt.colorbar(im2, ax=axes[1], label=r'$\\log_{10}$(Flux)')
+    plt.colorbar(im2, ax=axes[1], label=r'$\log_{10}$(Flux)')
     
     # Bottom: Residual
     residual = spectrum_2d.data - sky_background
@@ -303,8 +301,8 @@ def plot_sky_subtraction(
         vmin=-np.percentile(np.abs(residual), 95),
         vmax=np.percentile(np.abs(residual), 95)
     )
-    axes[2].set_xlabel(r'Spectral Pixel')
-    axes[2].set_ylabel(r'Spatial Pixel')
+    axes[2].set_xlabel(r'Spatial Pixel (column)')
+    axes[2].set_ylabel(r'Spectral Pixel (row)')
     axes[2].set_title(r'Sky-Subtracted')
     plt.colorbar(im3, ax=axes[2], label=r'Flux [e$^-$]')
     

@@ -8,13 +8,15 @@ Uses astroscrappy (McCully et al.), the reference L.A.Cosmic implementation.
 import numpy as np
 from astropy.nddata import CCDData
 
+from ..conventions import MEASURED_GAIN, MEASURED_READNOISE
+
 
 def detect_cosmic_rays(data: CCDData,
                        sigma_clip: float = 5.0,
                        contrast: float = 3.0,
                        max_iterations: int = 5,
-                       readnoise: float = 3.7,
-                       gain: float = 1.4) -> np.ndarray:
+                       readnoise: float = MEASURED_READNOISE,
+                       gain: float = MEASURED_GAIN) -> np.ndarray:
     """
     Detect cosmic rays in science frame using LA Cosmic algorithm.
     
@@ -32,9 +34,9 @@ def detect_cosmic_rays(data: CCDData,
     max_iterations : int, optional
         Maximum detection iterations (default: 5)
     readnoise : float, optional
-        Read noise in e- (default: 3.7 for KOSMOS)
+        Read noise in e- (default: 6.3, measured)
     gain : float, optional
-        CCD gain in e-/ADU (default: 1.4 for KOSMOS)
+        CCD gain in e-/ADU (default: 0.6, measured)
         
     Returns
     -------

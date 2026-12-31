@@ -10,6 +10,8 @@ from astropy.stats import sigma_clipped_stats
 
 from ..models import MasterBias, MasterFlat
 
+FLAT_SATURATION = 235000.0      # ADU above the bias; flats are not linear beyond it (detector.flat_saturate)
+
 
 def validate_calibrations(
     master_bias: MasterBias,
@@ -20,8 +22,8 @@ def validate_calibrations(
     
     Per FR-010:
     - Bias: level variation < 10 ADU
-    - Flat: normalization in range 10k-50k ADU
-    - Flat: saturation fraction < 0.01
+    - Flat: exposure level 10k-50k ADU, measured before the flat was normalised
+    - Flat: saturation fraction < 0.01, of the input frames if known
     
     Parameters
     ----------
@@ -46,15 +48,12 @@ def validate_calibrations(
     results['bias_variation'] = float(bias_variation)
     
     # Validate flat normalization
-    flat_mean, flat_median, flat_std = sigma_clipped_stats(
-        master_flat.data.data, sigma=3.0
-    )
+    counts = master_flat.data.data * master_flat.normalization
+    _, flat_median, _ = sigma_clipped_stats(counts, sigma=3.0)
     flat_in_range = bool(10000 < flat_median < 50000)
     
     # Validate flat saturation
-    saturation_threshold = 65535  # 16-bit
-    saturated_pixels = np.sum(master_flat.data.data >= saturation_threshold)
-    saturation_fraction = saturated_pixels / master_flat.data.data.size
+    saturation_fraction = master_flat.provenance.get('saturated_fraction', np.mean(counts >= FLAT_SATURATION))
     flat_not_saturated = bool(saturation_fraction < 0.01)
     
     flat_valid = flat_in_range and flat_not_saturated

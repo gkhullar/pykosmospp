@@ -12,9 +12,11 @@ import astropy.units as u
 from astropy.nddata import CCDData
 from astropy.io import fits
 
+from ..conventions import MEASURED_GAIN, MEASURED_READNOISE
+
 
 def read_fits_as_ccddata(filepath: Path, unit: str = 'adu', 
-                         gain: float = 1.4, readnoise: float = 3.7) -> CCDData:
+                         gain: float = MEASURED_GAIN, readnoise: float = MEASURED_READNOISE) -> CCDData:
     """
     Read FITS file as astropy CCDData object.
     
@@ -25,9 +27,9 @@ def read_fits_as_ccddata(filepath: Path, unit: str = 'adu',
     unit : str, optional
         Data unit (default: 'adu')
     gain : float, optional
-        CCD gain in e-/ADU (default: 1.4 for KOSMOS)
+        CCD gain in e-/ADU (default: 0.6, measured)
     readnoise : float, optional
-        Read noise in e- (default: 3.7 for KOSMOS)
+        Read noise in e- (default: 6.3, measured)
         
     Returns
     -------
@@ -128,16 +130,13 @@ def write_fits_with_provenance(ccd: CCDData, filepath: Path,
     if filepath.exists() and not overwrite:
         raise FileExistsError(f"Output file exists: {filepath}. Use overwrite=True to replace.")
     
+    from .. import __version__
     # Add provenance to header
-    ccd.header['PIPEVER'] = ('0.3.0.dev0', 'Pipeline version')
+    ccd.header['PIPEVER'] = (__version__, 'Pipeline version')
     ccd.header['PROCDATE'] = (datetime.now().isoformat(), 'Processing date')
     
     if processing_steps:
-        # Add processing history
-        for i, (stage, params) in enumerate(processing_steps.items(), start=1):
-            key = f'HISTORY{i:02d}'
-            value = f"{stage}: {params}"
-            ccd.header[key] = (value, 'Processing step')
+        ccd.header['HISTORY'] = [f"{stage}: {params}" for stage, params in processing_steps.items()]
     
     # Create output directory if needed
     filepath.parent.mkdir(parents=True, exist_ok=True)

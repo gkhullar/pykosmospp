@@ -1,33 +1,19 @@
 # Known Issues — pyKOSMOS++
 
-**Last updated**: 2026-12-31 · **Constitution**: v1.2.1 · **State**: 004 and 007 implemented; held-out nights marked; 005 and 006 approved, not planned yet
+**Last updated**: 2026-12-31 · **Constitution**: v1.2.1 · **State**: 001 test debt closed; 004 and 007 implemented; held-out nights marked; 005 and 006 approved, not planned yet
 
 ## Test status (honest, no skips)
 
 | | Count |
 |---|---|
-| Tests | 310 |
-| Passed | 269 |
-| Failed | 35 (one of them at random) |
-| Errors | 6 |
+| Tests | 315 |
+| Passed | 315 |
+| Failed or errors | **0** |
 | **Skipped** | **0** (constitution VII; enforced by `tests/conftest.py`) |
 
-Until 2026-12-29 the suite reported "50 passed, 58 skipped": 44 skip markers (36 decorators, 8 runtime `pytest.skip`) hid the failures below, including that the end-to-end pipeline could not run trace detection (missing `variance_2d` argument at `pipeline.py:304`, missing variance at `:331` — both fixed by 002/T039). All skip markers were removed (002/T004). **Constitution V is not met: no release until zero failures.**
-
-All 64 tests added by feature 002 pass (`tests/unit/test_conventions_tilt_sky.py`, `test_findobj_002.py`, `test_injection.py`, `test_recovery.py`, `test_conftest_policy.py`, `tests/injection/test_recovery_fast.py`).
-
-## Open failures (001 debt), grouped
-
-Owner: user + next session. Target tasks are in `specs/001-galaxy-spec-pipeline/tasks.md` unless noted.
-
-| Group | Failing tests | Likely cause | Target |
-|---|---|---|---|
-| Pipeline end-to-end | `tests/integration/test_pipeline_e2e.py` (8) | file discovery does not find the synthetic fixtures (`No FITS files found`), so nothing downstream runs (old Issues #21–28) | 001 T114 rework; then re-verify 002/T039 wiring end-to-end |
-| PipelineRunner / CLI | `tests/test_integration.py` (5) | same discovery issue; `calibrate` is now dispatched correctly (2026-12-29) | 001 T053–T056 |
-| Calibration | `tests/unit/test_calibration.py` (8) | `MasterBias.source_frames` missing; flat tests; cosmic-ray false-positive rate (~7% vs <1% expected) and iteration count growing (old Issues #1–8) | 001 T025–T027 |
-| Extraction (001) | `tests/test_extraction.py` (4), `tests/unit/test_extraction.py` (4) | profile/sky/optimal/boxcar API mismatches (old Issues #11–14). **`tests/test_extraction.py`'s generator uses the forbidden axis convention (dispersion along columns) and an unseeded RNG**, so `TestSpatialProfile::test_profile_evaluation` passes or fails at random | rewrite generator to constitution IV + seed; 001 T041–T043, T109 |
-| Wavelength | `tests/test_wavelength.py` (3), `tests/unit/test_wavelength.py` (2), `tests/unit/test_wavelength_dtw.py` (2) | arc-line detection and matching APIs; `apply_wavelength_to_spectrum` signature; DTW template-name defaults | 001 T032–T035 |
-| Quality | `tests/unit/test_quality.py` (6) | validation/metrics/plots/grading API mismatches (old Issues #15–20) | 001 T045–T048 |
+The 35 failures and 6 errors listed here until 2026-12-31 (001 debt) are closed. Which test replaced which, and the errors in the code
+that they had hidden, are in `specs/001-galaxy-spec-pipeline/tasks.md`, Phase 10. The tests of real frames need `data_tests/`, which is not in
+the repository.
 
 ## 1D reduction (2026-12-29) — works end to end on `data_tests/`
 
@@ -45,7 +31,7 @@ Owner: user + next session. Target tasks are in `specs/001-galaxy-spec-pipeline/
 | `extraction.min_z = 15` | Does not transfer: on held-out nights 6 of 20 automatic extractions were wrong (4 not real, 2 light of another object), and 26 of 38 real objects of one night were not extracted. Review before use (004 report §5). |
 | Line-only detections | Written to `*_candidates.ecsv` if traced, not extracted: on single frames most are sky residuals at the slit edges. |
 | 002 injection harness and `load_real_frame` | Still use gain 1.4 / read noise 3.7 (`src/conventions.py`); synthetic tests are self-consistent, real-frame injection S/N is not until updated. |
-| `tests/integration/test_pipeline_e2e.py` | Still cannot run (undefined fixture `test_dataset`, old result attributes); needs rewriting for the new products. |
+| Few bias frames | The noise of the master bias is not in the errors. They are 5% too small with 3 bias frames and 1% with 10 (synthetic night, 001/T203). |
 
 ## Feature 003 — open items and caveats
 

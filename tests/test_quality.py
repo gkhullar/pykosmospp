@@ -37,7 +37,7 @@ class TestQualityMetrics:
         """Test QualityMetrics.compute() method"""
         # Create synthetic spectrum with good SNR
         wavelength = np.linspace(4000, 7000, 1000) * u.AA
-        flux = np.ones(1000) * 100 + np.random.normal(0, 5, 1000)
+        flux = np.ones(1000) * 100 + np.random.default_rng(0).normal(0, 5, 1000)
         uncertainty = StdDevUncertainty(np.ones(1000) * 5)
         
         spectrum_1d = Spectrum1D(
@@ -80,7 +80,7 @@ class TestValidateCalibrations:
     def test_validate_good_calibrations(self):
         """Test validation of good quality calibrations"""
         # Create good master bias (low variation)
-        bias_data = np.random.normal(100, 2, (100, 100))
+        bias_data = np.random.default_rng(0).normal(100, 2, (100, 100))
         bias_ccd = CCDData(bias_data, unit=u.electron)
         master_bias = MasterBias(
             data=bias_ccd,
@@ -90,7 +90,7 @@ class TestValidateCalibrations:
         )
         
         # Create good master flat (proper normalization)
-        flat_data = np.random.normal(30000, 1000, (100, 100))
+        flat_data = np.random.default_rng(0).normal(30000, 1000, (100, 100))
         flat_ccd = CCDData(flat_data, unit=u.electron)
         master_flat = MasterFlat(
             data=flat_ccd,
@@ -109,7 +109,7 @@ class TestValidateCalibrations:
     def test_validate_bad_bias(self):
         """Test validation fails for high bias variation"""
         # Create bad master bias (high variation)
-        bias_data = np.random.normal(100, 15, (100, 100))
+        bias_data = np.random.default_rng(0).normal(100, 15, (100, 100))
         bias_ccd = CCDData(bias_data, unit=u.electron)
         master_bias = MasterBias(
             data=bias_ccd,
@@ -119,7 +119,7 @@ class TestValidateCalibrations:
         )
         
         # Create good flat
-        flat_data = np.random.normal(30000, 1000, (100, 100))
+        flat_data = np.random.default_rng(0).normal(30000, 1000, (100, 100))
         flat_ccd = CCDData(flat_data, unit=u.electron)
         master_flat = MasterFlat(
             data=flat_ccd,
@@ -136,7 +136,7 @@ class TestValidateCalibrations:
     def test_validate_saturated_flat(self):
         """Test validation fails for saturated flat"""
         # Create good bias
-        bias_data = np.random.normal(100, 2, (100, 100))
+        bias_data = np.random.default_rng(0).normal(100, 2, (100, 100))
         bias_ccd = CCDData(bias_data, unit=u.electron)
         master_bias = MasterBias(
             data=bias_ccd,
@@ -146,8 +146,8 @@ class TestValidateCalibrations:
         )
         
         # Create saturated flat
-        flat_data = np.random.normal(30000, 1000, (100, 100))
-        flat_data[0:20, 0:20] = 65535  # Saturate 4% of pixels
+        flat_data = np.random.default_rng(0).normal(30000, 1000, (100, 100))
+        flat_data[0:20, 0:20] = 258000  # Saturate 4% of pixels (18-bit converter)
         flat_ccd = CCDData(flat_data, unit=u.electron)
         master_flat = MasterFlat(
             data=flat_ccd,
@@ -170,7 +170,7 @@ class TestComputeQualityMetrics:
         """Test metrics computation for excellent spectrum"""
         # Create high SNR spectrum with good wavelength solution
         wavelength = np.linspace(4000, 7000, 1000) * u.AA
-        flux = np.ones(1000) * 500 + np.random.normal(0, 10, 1000)
+        flux = np.ones(1000) * 500 + np.random.default_rng(0).normal(0, 10, 1000)
         uncertainty = StdDevUncertainty(np.ones(1000) * 10)
         
         spectrum_1d = Spectrum1D(
@@ -191,7 +191,7 @@ class TestComputeQualityMetrics:
         """Test metrics computation for poor spectrum"""
         # Create low SNR spectrum with poor wavelength solution
         wavelength = np.linspace(4000, 7000, 1000) * u.AA
-        flux = np.ones(1000) * 10 + np.random.normal(0, 5, 1000)
+        flux = np.ones(1000) * 10 + np.random.default_rng(0).normal(0, 5, 1000)
         uncertainty = StdDevUncertainty(np.ones(1000) * 5)
         
         spectrum_1d = Spectrum1D(
@@ -211,7 +211,7 @@ class TestComputeQualityMetrics:
         """Test metrics computation with 2D spectrum for cosmic ray fraction"""
         # Create 1D spectrum
         wavelength = np.linspace(4000, 7000, 1000) * u.AA
-        flux = np.ones(1000) * 100 + np.random.normal(0, 5, 1000)
+        flux = np.ones(1000) * 100 + np.random.default_rng(0).normal(0, 5, 1000)
         
         spectrum_1d = Spectrum1D(
             spectral_axis=wavelength,
@@ -219,7 +219,7 @@ class TestComputeQualityMetrics:
         )
         
         # Create 2D spectrum with cosmic ray mask
-        data_2d = np.random.normal(100, 10, (50, 1000))
+        data_2d = np.random.default_rng(0).normal(100, 10, (50, 1000))
         cr_mask = np.zeros((50, 1000), dtype=bool)
         cr_mask[10:15, 100:105] = True  # Mark some cosmic rays
         

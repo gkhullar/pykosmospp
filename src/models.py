@@ -14,6 +14,8 @@ from astropy.io import fits
 from astropy.nddata import CCDData
 import astropy.units as u
 
+from .conventions import MEASURED_GAIN, MEASURED_READNOISE, MEASURED_SATURATE
+
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -51,13 +53,13 @@ class RawFrame(ABC):
         self.header: Optional[fits.Header] = None
         self.observation_date: Optional[datetime] = None
         self.exposure_time: float = 0.0
-        self.gain: float = 1.4  # e-/ADU (KOSMOS default)
-        self.readnoise: float = 3.7  # e- (KOSMOS default)
-        self.saturate: float = 58982.0  # ADU (KOSMOS default)
+        self.gain: float = MEASURED_GAIN  # e-/ADU
+        self.readnoise: float = MEASURED_READNOISE  # e-
+        self.saturate: float = MEASURED_SATURATE  # ADU
         
     @classmethod
-    def from_fits(cls, file_path: Path, gain: float = 1.4, 
-                  readnoise: float = 3.7, saturate: float = 58982.0):
+    def from_fits(cls, file_path: Path, gain: float = MEASURED_GAIN,
+                  readnoise: float = MEASURED_READNOISE, saturate: float = MEASURED_SATURATE):
         """
         Load RawFrame from FITS file with detector parameters.
         
@@ -86,8 +88,8 @@ class RawFrame(ABC):
         frame.header = frame.data.header
         
         # Extract metadata
-        frame.validate_header()
         frame.exposure_time = frame.header.get('EXPTIME', 0.0)
+        frame.validate_header()
         
         # Parse observation date
         date_obs = frame.header.get('DATE-OBS', None)
@@ -118,6 +120,12 @@ class RawFrame(ABC):
             
         return True
     
+    def _headers_say(self, *kinds: str) -> bool:
+        """True if the lamp keywords identify the frame; IMAGETYP is often left over from the exposure before."""
+        from .io.inventory import frame_kind
+        lamps_known = 'QUARTZ' in self.header or 'NEON' in self.header
+        return lamps_known and frame_kind(self.header, self.file_path.name) in kinds
+
     def detect_saturation(self) -> tuple[bool, float]:
         """
         Detect saturated pixels in frame.
@@ -191,7 +199,7 @@ class FlatFrame(RawFrame):
         image_type = self.header.get('IMAGETYP', '').lower()
         # Accept various flat frame identifiers
         valid_types = ['flat', 'flat field', 'flatfield', 'dome flat', 'sky flat']
-        if not any(vtype in image_type for vtype in valid_types):
+        if not self._headers_say('flat', 'flat_truss') and not any(vtype in image_type for vtype in valid_types):
             # If IMAGETYP is missing or doesn't match, check OBJECT field
             object_name = self.header.get('OBJECT', '').lower()
             if not any(vtype in object_name for vtype in valid_types):
@@ -226,7 +234,7 @@ class ArcFrame(RawFrame):
         # Accept various arc frame identifiers
         valid_types = ['arc', 'comp', 'comparison', 'arc lamp', 'wavelength', 
                       'henear', 'argon', 'krypton', 'thar', 'cuar', 'xenon']
-        if not any(vtype in image_type for vtype in valid_types):
+        if not self._headers_say('arc', 'arc_truss') and not any(vtype in image_type for vtype in valid_types):
             # If IMAGETYP is missing or doesn't match, check OBJECT field
             object_name = self.header.get('OBJECT', '').lower()
             if not any(vtype in object_name for vtype in valid_types):
@@ -291,7 +299,7 @@ class ScienceFrame(RawFrame):
         image_type = self.header.get('IMAGETYP', '').lower()
         # Accept various science frame identifiers
         valid_types = ['object', 'science', 'target', 'light']
-        if not any(vtype in image_type for vtype in valid_types):
+        if not self._headers_say('science') and not any(vtype in image_type for vtype in valid_types):
             # If IMAGETYP doesn't match, be lenient - if it's not bias/flat/arc, assume science
             # This handles observatories with non-standard IMAGETYP values
             if not any(exclude in image_type for exclude in ['bias', 'zero', 'flat', 'arc', 'comp', 'dark']):
@@ -304,7 +312,7 @@ class ScienceFrame(RawFrame):
                 )
             
         # Extract target metadata
-        self.target_name = self.header.get('OBJECT', 'unknown')
+        self.target_name = self.header.get('OBJNAME') or self.header.get('OBJECT', 'unknown')
         self.ra = self.header.get('RA', None)
         self.dec = self.header.get('DEC', None)
         self.airmass = self.header.get('AIRMASS', None)
@@ -329,7 +337,16 @@ class MasterBias:
     bias_level: float  # ADU
     bias_stdev: float  # ADU
     provenance: Dict[str, any] = field(default_factory=dict)
-    
+
+    @property
+    def combination_method(self) -> str:
+        return self.provenance.get('method', 'unknown')
+
+    @property
+    def source_frames(self) -> List[str]:
+        """Names of the files that were combined."""
+        return self.provenance.get('input_files', [])
+
     def validate(self) -> bool:
         """
         Validate master bias quality.
@@ -353,7 +370,21 @@ class MasterFlat:
     normalization_region: tuple  # (spatial_start, spatial_end, spectral_start, spectral_end)
     bad_pixel_fraction: float
     provenance: Dict[str, any] = field(default_factory=dict)
-    
+
+    @property
+    def combination_method(self) -> str:
+        return self.provenance.get('method', 'unknown')
+
+    @property
+    def source_frames(self) -> List[str]:
+        """Names of the files that were combined."""
+        return self.provenance.get('input_files', [])
+
+    @property
+    def normalization(self) -> float:
+        """Counts (ADU, bias subtracted) that correspond to 1 in the normalised flat."""
+        return self.provenance.get('normalization_value', 1.0)
+
     def validate(self) -> bool:
         """
         Validate master flat quality.
@@ -405,20 +436,19 @@ class CalibrationSet:
         
         # Compute initial uncertainty for science frame if not present
         if propagate_uncertainty and science_frame.data.uncertainty is None:
-            # σ² = readnoise² + (data × gain) [Poisson variance in e-]
-            # Convert to ADU: σ = sqrt(readnoise² + data × gain) / gain
-            variance = (science_frame.readnoise**2 + 
-                       np.maximum(science_frame.data.data, 0) * science_frame.gain) / science_frame.gain**2
+            # σ² = readnoise² + counts × gain [e-²]; only counts above the bias are photons
+            counts = np.maximum(np.asarray(science_frame.data.data, float) - self.master_bias.data.data, 0)
+            variance = (science_frame.readnoise**2 + counts * science_frame.gain) / science_frame.gain**2
             science_frame.data.uncertainty = StdDevUncertainty(np.sqrt(variance))
         
         # Compute uncertainty for master bias if not present
         if propagate_uncertainty and self.master_bias.data.uncertainty is None:
             # Bias uncertainty from read noise (no Poisson component)
             # Reduced by sqrt(N) for N combined frames
-            n_bias = len(self.master_bias.source_frames)
+            n_bias = self.master_bias.n_combined
             bias_variance = (science_frame.readnoise**2 / n_bias) / science_frame.gain**2
             self.master_bias.data.uncertainty = StdDevUncertainty(
-                np.full_like(self.master_bias.data.data, np.sqrt(bias_variance))
+                np.full(self.master_bias.data.data.shape, np.sqrt(bias_variance))
             )
         
         # Bias subtraction (astropy propagates uncertainties automatically)
@@ -428,8 +458,9 @@ class CalibrationSet:
         if propagate_uncertainty and self.master_flat.data.uncertainty is None:
             # Flat uncertainty from Poisson statistics
             # Flats are typically high S/N, so Poisson dominates
-            n_flat = len(self.master_flat.source_frames)
-            flat_variance = (self.master_flat.data.data * science_frame.gain) / (science_frame.gain**2 * n_flat)
+            # normalised flat f = counts / norm: σ² = f / (norm × gain × N)
+            flat_variance = self.master_flat.data.data / (
+                self.master_flat.normalization * science_frame.gain * self.master_flat.n_combined)
             self.master_flat.data.uncertainty = StdDevUncertainty(
                 np.sqrt(np.maximum(flat_variance, 0))
             )
@@ -1046,7 +1077,7 @@ class ObservationSet:
     calibration_set: Optional[CalibrationSet] = None
     
     @classmethod
-    def from_directory(cls, input_dir: Path, config: dict) -> 'ObservationSet':
+    def from_directory(cls, input_dir: Path, config: Optional[dict] = None) -> 'ObservationSet':
         """
         Create ObservationSet by discovering FITS files in directory.
         
@@ -1054,9 +1085,9 @@ class ObservationSet:
         ----------
         input_dir : Path
             Directory with arcs/, flats/, biases/, science/ subdirectories
-        config : dict
-            Pipeline configuration
-            
+        config : dict, optional
+            Pipeline configuration; without it the measured detector values are used
+
         Returns
         -------
         ObservationSet
@@ -1067,9 +1098,10 @@ class ObservationSet:
         files_by_type = discover_fits_files(input_dir)
         
         # Load frames
-        gain = config.get('detector', {}).get('gain', 1.4)
-        readnoise = config.get('detector', {}).get('readnoise', 3.7)
-        saturate = config.get('detector', {}).get('saturate', 58982)
+        detector = (config or {}).get('detector', {})
+        gain = detector.get('gain', MEASURED_GAIN)
+        readnoise = detector.get('readnoise', MEASURED_READNOISE)
+        saturate = detector.get('saturate', MEASURED_SATURATE)
         
         bias_frames = [BiasFrame.from_fits(f, gain, readnoise, saturate) 
                       for f in files_by_type['bias']]
@@ -1146,8 +1178,8 @@ class ObservationSet:
         """
         if len(self.bias_frames) < 3:
             raise ValueError(f"Insufficient bias frames: {len(self.bias_frames)} (need ≥3)")
-        if len(self.flat_frames) < 2:
-            raise ValueError(f"Insufficient flat frames: {len(self.flat_frames)} (need ≥2)")
+        if len(self.flat_frames) < 1:
+            raise ValueError(f"Insufficient flat frames: {len(self.flat_frames)} (need ≥1)")
         if len(self.arc_frames) < 1:
             raise ValueError(f"No arc frames found (need ≥1)")
         if len(self.science_frames) < 1:

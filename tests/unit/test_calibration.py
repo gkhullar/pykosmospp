@@ -7,9 +7,6 @@ cosmic ray detection independently with synthetic data.
 
 import pytest
 import numpy as np
-import tempfile
-from pathlib import Path
-import shutil
 from astropy.nddata import CCDData
 import astropy.units as u
 
@@ -23,17 +20,23 @@ from src.models import BiasFrame, FlatFrame
 from tests.fixtures.synthetic_data import (
     generate_bias_frame,
     generate_flat_frame,
+    KOSMOS_BIAS_LEVEL,
     KOSMOS_READNOISE,
-    KOSMOS_GAIN
+    KOSMOS_GAIN,
+    KOSMOS_SHAPE,
+    SLIT_COLUMNS
 )
 
 
-@pytest.fixture
-def temp_dir():
-    """Create temporary directory for test files."""
-    temp_dir = tempfile.mkdtemp()
-    yield Path(temp_dir)
-    shutil.rmtree(temp_dir)
+@pytest.fixture(scope="module")
+def calibrations(tmp_path_factory):
+    """Five bias frames and five flats of one synthetic night, and the masters made from them."""
+    folder = tmp_path_factory.mktemp("calibrations")
+    biases = [BiasFrame.from_fits(generate_bias_frame(folder / f"bias_{i}.fits", seed=100 + i)) for i in range(5)]
+    flats = [FlatFrame.from_fits(generate_flat_frame(folder / f"flat_{i}.fits", mean_counts=30000, seed=400 + i)) for i in range(5)]
+    master_bias = create_master_bias(biases, method='median')
+    master_flat, edges = create_master_flat(flats, master_bias, method='median')
+    return dict(folder=folder, biases=biases, flats=flats, master_bias=master_bias, master_flat=master_flat, edges=edges)
 
 
 class TestFrameCombination:
@@ -72,7 +75,8 @@ class TestFrameCombination:
     def test_median_combine_rejects_outliers(self):
         """Test that sigma clipping rejects outliers."""
         # Create frames with one outlier
-        data_clean = [np.ones((50, 50)) * 100 + np.random.normal(0, 1, (50, 50)) for _ in range(4)]
+        rng = np.random.default_rng(1)
+        data_clean = [np.ones((50, 50)) * 100 + rng.normal(0, 1, (50, 50)) for _ in range(4)]
         data_outlier = np.ones((50, 50)) * 1000  # Extreme outlier
         
         frames = [CCDData(d, unit=u.electron) for d in data_clean] + [CCDData(data_outlier, unit=u.electron)]
@@ -98,105 +102,49 @@ class TestFrameCombination:
 
 class TestMasterBias:
     """Test master bias creation."""
-    
-    def test_create_master_bias(self, temp_dir):
-        """Test master bias creation from multiple frames."""
-        # Generate synthetic bias frames
-        bias_files = []
-        for i in range(5):
-            path = temp_dir / f"bias_{i}.fits"
-            generate_bias_frame(path, seed=100+i)
-            bias_files.append(path)
-        
-        # Load as BiasFrame objects
-        bias_frames = [BiasFrame.from_fits(f) for f in bias_files]
-        
-        # Create master bias
-        master_bias = create_master_bias(bias_frames, method='median')
-        
-        # Validate
-        assert master_bias.data.shape[0] > 0
-        assert master_bias.data.shape[1] > 0
-        # source_frames attribute may not be implemented
-        # assert len(master_bias.source_frames) == 5
+
+    def test_create_master_bias(self, calibrations):
+        """The master has the shape and level of its input and names it."""
+        master_bias = calibrations["master_bias"]
+        assert master_bias.data.shape == KOSMOS_SHAPE
+        assert abs(master_bias.bias_level - KOSMOS_BIAS_LEVEL) < 1
+        assert master_bias.source_frames == [f"bias_{i}.fits" for i in range(5)]
         assert master_bias.combination_method == 'median'
-    
-    def test_master_bias_reduces_noise(self, temp_dir):
-        """Test that combining reduces noise by sqrt(N)."""
-        # Generate bias frames with known noise
-        bias_files = []
-        for i in range(10):
-            path = temp_dir / f"bias_{i}.fits"
-            generate_bias_frame(path, seed=200+i)
-            bias_files.append(path)
-        
-        bias_frames = [BiasFrame.from_fits(f) for f in bias_files]
-        
-        # Measure noise in individual frame
-        individual_noise = np.std(bias_frames[0].data.data)
-        
-        # Create master bias
-        master_bias = create_master_bias(bias_frames)
-        master_noise = np.std(master_bias.data.data)
-        
-        # Master should have lower noise (approximately sqrt(N) reduction)
-        # For N=10, expect ~3x reduction
-        assert master_noise < individual_noise / 2
+
+    def test_unknown_method_is_refused(self, calibrations):
+        """'mean' used to be recorded as the method although the median was taken."""
+        with pytest.raises(ValueError, match="Unknown combination method"):
+            create_master_bias(calibrations["biases"], method='mean')
+
+    def test_master_bias_reduces_noise(self, calibrations):
+        """The median of N frames has sqrt(pi / 2N) of the noise of one: 0.54 for N = 5 (0.56 for a normal median)."""
+        single = np.std(calibrations["biases"][0].data.data)
+        assert np.std(calibrations["master_bias"].data.data) < 0.6 * single
 
 
 class TestMasterFlat:
     """Test master flat creation."""
-    
-    def test_create_master_flat(self, temp_dir):
-        """Test master flat creation."""
-        # Generate bias frames first
-        bias_files = []
-        for i in range(3):
-            path = temp_dir / f"bias_{i}.fits"
-            generate_bias_frame(path, seed=300+i)
-            bias_files.append(path)
-        
-        bias_frames = [BiasFrame.from_fits(f) for f in bias_files]
-        master_bias = create_master_bias(bias_frames)
-        
-        # Generate flat frames
-        flat_files = []
-        for i in range(5):
-            path = temp_dir / f"flat_{i}.fits"
-            generate_flat_frame(path, mean_counts=30000, seed=400+i)
-            flat_files.append(path)
-        
-        flat_frames = [FlatFrame.from_fits(f) for f in flat_files]
-        
-        # Create master flat
-        master_flat = create_master_flat(flat_frames, master_bias, method='median')
-        
-        # Validate
-        assert master_flat.data.shape[0] > 0
+
+    def test_create_master_flat(self, calibrations):
+        """The flat is normalised, clipped to the slit and names its input."""
+        master_flat, (x_min, x_max) = calibrations["master_flat"], calibrations["edges"]
+        assert master_flat.data.shape == (KOSMOS_SHAPE[0], x_max - x_min)
+        assert abs(x_min - SLIT_COLUMNS[0]) <= 12 and abs(x_max - SLIT_COLUMNS[1]) <= 12
         assert len(master_flat.source_frames) == 5
-        
-        # Flat should be normalized (median ~1.0)
-        # Note: May vary based on implementation
-        assert 0.5 < np.median(master_flat.data.data) < 2.0
-    
-    def test_master_flat_removes_bias(self, temp_dir):
-        """Test that flat field removes bias level correctly."""
-        # Create bias
-        bias_path = temp_dir / "bias.fits"
-        generate_bias_frame(bias_path, seed=500)
-        bias_frame = BiasFrame.from_fits(bias_path)
-        master_bias = create_master_bias([bias_frame])
-        
-        # Create flat with known pedestal
-        flat_path = temp_dir / "flat.fits"
-        generate_flat_frame(flat_path, mean_counts=20000, seed=600)
-        flat_frame = FlatFrame.from_fits(flat_path)
-        
-        # Create master flat
-        master_flat = create_master_flat([flat_frame], master_bias)
-        
-        # After bias subtraction, mean should be significantly higher than bias level
-        assert np.mean(master_flat.data.data) > 0.5
+        assert abs(np.median(master_flat.data.data) - 1.0) < 0.1
+
+    def test_master_flat_removes_bias(self, calibrations):
+        """The level that was divided out is that of the lamp, without the bias."""
+        assert abs(calibrations["master_flat"].normalization / 30000 - 1) < 0.05
+
+    def test_real_labels_are_accepted(self, calibrations, tmp_path):
+        """KOSMOS often leaves IMAGETYP = 'Comp' on flats; the lamp keywords decide."""
+        from astropy.io import fits
+        path = generate_flat_frame(tmp_path / "flat.fits", seed=1)
+        fits.setval(path, "IMAGETYP", value="Comp")
+        assert FlatFrame.from_fits(path).exposure_time == 30.0
+        with pytest.raises(ValueError, match="not a flat frame"):
+            FlatFrame.from_fits(calibrations["folder"] / "bias_0.fits")
 
 
 class TestCosmicRayDetection:
@@ -228,7 +176,7 @@ class TestCosmicRayDetection:
     
     def test_cosmic_ray_mask_shape(self):
         """Test that cosmic ray mask has correct shape."""
-        data = np.random.normal(1000, 10, (200, 150))
+        data = np.random.default_rng(2).normal(1000, 10, (200, 150))
         ccd = CCDData(data, unit=u.electron)
         
         cr_mask = detect_cosmic_rays(ccd)
@@ -239,12 +187,11 @@ class TestCosmicRayDetection:
     def test_no_false_positives_on_clean_data(self):
         """Test that clean data doesn't trigger false CR detections."""
         # Smooth data with no cosmic rays
-        data = np.ones((100, 100)) * 1000
-        data += np.random.normal(0, 50, (100, 100))  # Modest noise
+        data = np.random.default_rng(3).poisson(1000.0, (100, 100)) + np.random.default_rng(4).normal(0, KOSMOS_READNOISE, (100, 100))
         
         ccd = CCDData(data, unit=u.electron)
         
-        cr_mask = detect_cosmic_rays(ccd, sigma_clip=5.0)
+        cr_mask = detect_cosmic_rays(ccd, sigma_clip=5.0, gain=1.0)      # the data are electrons
         
         # Should have very few false positives (<1%)
         false_positive_rate = cr_mask.sum() / cr_mask.size
@@ -271,9 +218,10 @@ class TestCosmicRayDetection:
         data = np.ones((100, 100)) * 1000
         
         # Add multiple cosmic rays
+        rng = np.random.default_rng(5)
         for i in range(10):
-            x, y = np.random.randint(10, 90, 2)
-            data[x, y] = np.random.uniform(10000, 50000)
+            x, y = rng.integers(10, 90, 2)
+            data[x, y] = rng.uniform(10000, 50000)
         
         ccd = CCDData(data, unit=u.electron)
         
@@ -287,51 +235,30 @@ class TestCosmicRayDetection:
 
 class TestCalibrationIntegration:
     """Test integration of calibration steps."""
-    
-    def test_full_calibration_workflow(self, temp_dir):
-        """Test complete calibration workflow."""
-        # Generate calibration frames
-        bias_files = [temp_dir / f"bias_{i}.fits" for i in range(5)]
-        flat_files = [temp_dir / f"flat_{i}.fits" for i in range(5)]
-        
-        for i, path in enumerate(bias_files):
-            generate_bias_frame(path, seed=700+i)
-        
-        for i, path in enumerate(flat_files):
-            generate_flat_frame(path, seed=800+i)
-        
-        # Create master calibrations
-        bias_frames = [BiasFrame.from_fits(f) for f in bias_files]
-        master_bias = create_master_bias(bias_frames)
-        
-        flat_frames = [FlatFrame.from_fits(f) for f in flat_files]
-        master_flat = create_master_flat(flat_frames, master_bias)
-        
-        # Validate both calibrations
-        assert master_bias.validate()
-        assert master_flat.validate()
-    
-    def test_calibration_with_cosmic_rays(self, temp_dir):
-        """Test that calibration handles cosmic rays properly."""
-        # Flats can have cosmic rays - should be rejected by combination
-        flat_path = temp_dir / "flat_with_cr.fits"
-        generate_flat_frame(flat_path, seed=900)
-        
-        # Manually add cosmic ray to FITS data
-        from astropy.io import fits
-        with fits.open(flat_path, mode='update') as hdul:
-            hdul[0].data[500, 500] = 60000  # CR
-            hdul.flush()
-        
-        # Load and create master flat
-        bias_path = temp_dir / "bias.fits"
-        generate_bias_frame(bias_path, seed=901)
-        
-        bias_frame = BiasFrame.from_fits(bias_path)
-        master_bias = create_master_bias([bias_frame])
-        
-        flat_frame = FlatFrame.from_fits(flat_path)
-        master_flat = create_master_flat([flat_frame], master_bias)
-        
-        # Master flat should be created despite CR
-        assert master_flat.data.shape[0] > 0
+
+    def test_full_calibration_workflow(self, calibrations):
+        """Both masters pass the checks of data-model sections 7 and 8."""
+        assert calibrations["master_bias"].validate()
+        assert calibrations["master_flat"].validate()
+
+    def test_calibration_with_cosmic_rays(self, calibrations):
+        """A cosmic ray in one flat does not reach the master."""
+        flats = list(calibrations["flats"])
+        clean = flats[0].data.data
+        flats[0].data = CCDData(clean.copy(), unit=u.adu)
+        flats[0].data.data[500, 1000] = 200000
+        hit, (x_min, _) = create_master_flat(flats, calibrations["master_bias"])
+        flats[0].data = CCDData(clean, unit=u.adu)
+        assert abs(hit.data.data[500, 1000 - x_min] / calibrations["master_flat"].data.data[500, 1000 - x_min] - 1) < 0.02
+
+    def test_applied_uncertainty_is_the_scatter(self, calibrations, tmp_path):
+        """CalibrationSet: the quoted error of a calibrated frame is the scatter that the frame has (FR-014)."""
+        from src.models import CalibrationSet, ScienceFrame
+        from tests.fixtures.synthetic_data import generate_science_frame
+        flat, _ = create_master_flat(calibrations["flats"], calibrations["master_bias"], clip_edges=False)
+        frame = ScienceFrame.from_fits(generate_science_frame(tmp_path / "science.fits", num_traces=0, n_cosmic=0, seed=5))
+        done = CalibrationSet(calibrations["master_bias"], flat).apply_to_frame(frame)
+        window = (slice(1000, 3000), slice(1000, 1200))
+        steps = np.diff(done.data[window], axis=1) / np.sqrt(2)
+        quoted = np.median(done.uncertainty.array[window])
+        assert abs(1.4826 * np.median(np.abs(steps)) / quoted - 1) < 0.1

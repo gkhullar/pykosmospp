@@ -71,7 +71,7 @@ def create_master_bias(bias_frames: List[BiasFrame],
         'input_files': [str(bf.file_path) for bf in bias_frames],
         'sigma_clip': sigma,
         'level_variation': level_variation,
-        'combine_method': 'sigma_clipped_median',
+        'method': 'sigma_clipped_median',
     }
     
     # Create MasterBias object

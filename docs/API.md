@@ -781,7 +781,7 @@ runner = PipelineRunner(input_dir, output_dir, config=config)
 
 ### Synthetic Data Generator
 
-#### `generate_test_dataset(output_dir, num_bias=10, num_flat=10, num_arc=3, num_science=5)`
+#### `generate_test_dataset(output_dir, num_bias=10, num_flat=3, num_arc=1, num_science=1, num_traces=2, trace_snr=10, hot_columns=0, seed=0)`
 
 Generate synthetic KOSMOS FITS files for testing.
 
@@ -790,22 +790,22 @@ Generate synthetic KOSMOS FITS files for testing.
 **Parameters:**
 - **output_dir** (*Path*): Output directory
 - **num_bias** (*int*): Number of bias frames. Default: 10
-- **num_flat** (*int*): Number of flat frames. Default: 10
-- **num_arc** (*int*): Number of arc frames. Default: 3
-- **num_science** (*int*): Number of science frames. Default: 5
+- **num_flat** (*int*): Number of flat frames. Default: 3
+- **num_arc** (*int*): Number of arc frames. Default: 1
+- **num_science** (*int*): Number of science frames. Default: 1
+- **num_traces** (*int*): Sources in each science frame, 0 to 2
+- **trace_snr** (*float or sequence*): S/N per row of the sources
+- **hot_columns** (*float*): electrons added to three detector columns
+- **seed** (*int*): the same seed gives the same files
 
 **Returns:**
 - **dict**: Paths to generated files by type
 
 **Notes:**
-- **KOSMOS Format Matching**: The synthetic data generator produces FITS files that exactly match real KOSMOS observatory data:
-  * **Shape:** (2148, 4096) pixels - spatial × spectral (FITS standard)
-  * **Data type:** int32 (matching KOSMOS detector)
-  * **Bias level:** ~3346 ADU (from real data mean)
-  * **Read noise:** ~18.2 ADU (from real data std)
-  * **Saturation:** 262143 ADU (18-bit detector)
-  * **Headers:** Complete APO/KOSMOS metadata (OBSERVAT, LATITUDE, LONGITUD, TELAZ, TELALT, LST, WCS keywords)
-  * **IMAGETYP values:** 'Bias', 'Comp', 'Object' (capitalized, matching real data)
+- Shape (4096, 2148): rows spectral, columns spatial, the last 100 columns overscan
+- int32, bias level 3346 ADU, gain 0.6 e-/ADU, read noise 6.3 e-, 18-bit saturation
+- Headers with the keywords the pipeline reads, files in `biases/`, `flats/`, `arcs/` and `science/`
+- Known wavelengths, columns and flux of the sources: `true_wavelength`, `source_column`, `source_flux`, `cosmic_rays`
 - This ensures tests are reproducible without requiring real observatory data files
 
 **Example:**
@@ -816,10 +816,8 @@ from pathlib import Path
 # Generate test dataset
 files = generate_test_dataset(
     Path("test_data/"),
-    num_bias=10,
-    num_flat=10,
-    num_arc=3,
-    num_science=5
+    num_science=2,
+    seed=1
 )
 
 print(f"Generated {len(files['bias'])} bias frames")

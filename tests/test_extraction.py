@@ -19,43 +19,21 @@ from src.extraction import (
 from src.models import Spectrum2D, Trace, SpatialProfile, ScienceFrame
 
 
-def create_synthetic_spectrum_2d(ny=100, nx=2048, n_traces=2, trace_fwhm=5.0,
+def create_synthetic_spectrum_2d(n_cols=100, n_rows=2048, n_traces=2, trace_fwhm=5.0,
                                  sky_level=100.0, continuum_level=1000.0,
-                                 noise_level=10.0):
-    """Create synthetic 2D spectrum with known traces."""
-    # Create coordinate grids
-    y_coords = np.arange(ny)
-    x_coords = np.arange(nx)
-    yy, xx = np.meshgrid(y_coords, x_coords, indexing='ij')
-    
-    # Initialize with sky background + noise
-    data = sky_level + np.random.normal(0, noise_level, (ny, nx))
-    
-    # Add traces
-    traces_info = []
-    sigma = trace_fwhm / 2.355
-    
+                                 noise_level=10.0, seed=0):
+    """2D spectrum with known traces: rows spectral, columns spatial (constitution IV)."""
+    rng = np.random.default_rng(seed)
+    rows, columns = np.arange(n_rows), np.arange(n_cols)
+    model = np.full((n_rows, n_cols), float(sky_level))
+    sigma, traces_info = trace_fwhm / 2.355, []
     for i in range(n_traces):
-        # Trace center position (slight curvature)
-        y_center = (i + 1) * ny / (n_traces + 1)
-        trace_positions = y_center + 2 * np.sin(2 * np.pi * x_coords / nx)
-        
-        # Add Gaussian trace
-        for x_idx, y_trace in enumerate(trace_positions):
-            gaussian = continuum_level * np.exp(-0.5 * ((y_coords - y_trace) / sigma)**2)
-            data[:, x_idx] += gaussian
-        
-        traces_info.append({
-            'id': i,
-            'y_center': y_center,
-            'positions': trace_positions,
-            'fwhm': trace_fwhm
-        })
-    
-    # Variance (Poisson + readnoise)
-    variance = np.abs(data) + noise_level**2
-    
-    return data, variance, traces_info
+        center = (i + 1) * n_cols / (n_traces + 1)
+        positions = center + 2 * np.sin(2 * np.pi * rows / n_rows)       # slight curvature
+        model += continuum_level * np.exp(-0.5 * ((columns - positions[:, None]) / sigma)**2)
+        traces_info.append({'id': i, 'center': center, 'positions': positions, 'fwhm': trace_fwhm})
+    variance = model + noise_level**2                                    # Poisson + read noise
+    return model + rng.normal(0, np.sqrt(variance)), variance, traces_info
 
 
 class TestTraceDetection:
@@ -64,11 +42,8 @@ class TestTraceDetection:
     def test_detect_traces_single(self):
         """Test detection of single trace."""
         data, variance, traces_info = create_synthetic_spectrum_2d(
-            ny=100, nx=2048, n_traces=1, trace_fwhm=5.0
+            n_cols=100, n_rows=2048, n_traces=1, trace_fwhm=5.0
         )
-        # Constitution IV (v1.2.0): rows = spectral, columns = spatial. The generator puts the
-        # dispersion along columns, so transpose to the KOSMOS convention.
-        data, variance = data.T.copy(), variance.T.copy()
 
         # Detect traces
         detected_traces = detect_traces_cross_correlation(
@@ -89,17 +64,16 @@ class TestTraceDetection:
         assert len(trace.spectral_pixels) == data.shape[0]
         
         # Trace should be near expected position
-        expected_y = traces_info[0]['y_center']
-        detected_y = np.median(trace.spatial_positions)
-        assert abs(detected_y - expected_y) < 10, \
-            f"Trace at {detected_y}, expected near {expected_y}"
+        expected = traces_info[0]['center']
+        detected = np.median(trace.spatial_positions)
+        assert abs(detected - expected) < 1, \
+            f"Trace at {detected}, expected near {expected}"
     
     def test_detect_traces_multiple(self):
         """Test detection of multiple traces."""
         data, variance, traces_info = create_synthetic_spectrum_2d(
-            ny=150, nx=2048, n_traces=3, trace_fwhm=5.0
+            n_cols=150, n_rows=2048, n_traces=3, trace_fwhm=5.0
         )
-        data, variance = data.T.copy(), variance.T.copy()     # constitution IV convention
         
         detected_traces = detect_traces_cross_correlation(
             data,
@@ -119,12 +93,12 @@ class TestTraceDetection:
     def test_detect_traces_with_mask(self):
         """Test trace detection with bad pixel mask."""
         data, variance, traces_info = create_synthetic_spectrum_2d(
-            ny=100, nx=2048, n_traces=1
+            n_cols=100, n_rows=2048, n_traces=1
         )
         
         # Create mask with some bad pixels
         mask = np.zeros_like(data, dtype=bool)
-        mask[40:45, 500:600] = True  # Bad region
+        mask[500:600, 40:45] = True  # Bad region
         
         detected_traces = detect_traces_cross_correlation(
             data,
@@ -139,7 +113,7 @@ class TestTraceDetection:
     def test_detect_traces_max_traces(self):
         """Test max_traces limit."""
         data, variance, traces_info = create_synthetic_spectrum_2d(
-            ny=150, nx=2048, n_traces=5
+            n_cols=150, n_rows=2048, n_traces=5
         )
         
         detected_traces = detect_traces_cross_correlation(
@@ -160,7 +134,7 @@ class TestSpatialProfile:
         """Test Gaussian profile fitting."""
         # Create synthetic trace
         data, variance, traces_info = create_synthetic_spectrum_2d(
-            ny=100, nx=1000, n_traces=1, trace_fwhm=5.0
+            n_cols=100, n_rows=1000, n_traces=1, trace_fwhm=5.0
         )
         
         # Create Trace object
@@ -196,7 +170,7 @@ class TestSpatialProfile:
     def test_profile_evaluation(self):
         """Test profile evaluation at positions."""
         data, variance, traces_info = create_synthetic_spectrum_2d(
-            ny=100, nx=500, n_traces=1
+            n_cols=100, n_rows=500, n_traces=1
         )
         
         trace = Trace(
@@ -224,7 +198,7 @@ class TestSkySubtraction:
         """Test sky estimation with known sky level."""
         sky_level = 100.0
         data, variance, traces_info = create_synthetic_spectrum_2d(
-            ny=150, nx=1000, n_traces=1, sky_level=sky_level,
+            n_cols=150, n_rows=1000, n_traces=1, sky_level=sky_level,
             continuum_level=500.0
         )
         
@@ -252,7 +226,7 @@ class TestSkySubtraction:
     def test_estimate_sky_multiple_traces(self):
         """Test sky estimation with multiple traces."""
         data, variance, traces_info = create_synthetic_spectrum_2d(
-            ny=200, nx=1000, n_traces=3
+            n_cols=200, n_rows=1000, n_traces=3
         )
         
         traces = []
@@ -269,9 +243,9 @@ class TestSkySubtraction:
         
         assert sky_2d.shape == data.shape
         # Sky should be lower than trace regions
-        trace_region = data[int(traces[0].spatial_positions[500]) - 5:
-                           int(traces[0].spatial_positions[500]) + 5, 500]
-        sky_region = sky_2d[0, 500]
+        column = int(traces[0].spatial_positions[500])
+        trace_region = data[500, column - 5:column + 5]
+        sky_region = sky_2d[500, 0]
         assert trace_region.mean() > sky_region * 2
 
 
@@ -281,7 +255,7 @@ class TestOptimalExtraction:
     def test_extract_optimal_basic(self):
         """Test basic optimal extraction."""
         data, variance, traces_info = create_synthetic_spectrum_2d(
-            ny=100, nx=1000, n_traces=1, continuum_level=1000.0
+            n_cols=100, n_rows=1000, n_traces=1, continuum_level=1000.0
         )
         
         # Create trace with fitted profile
@@ -315,7 +289,7 @@ class TestOptimalExtraction:
     def test_extract_optimal_vs_aperture(self):
         """Test that optimal extraction has better SNR than aperture."""
         data, variance, traces_info = create_synthetic_spectrum_2d(
-            ny=100, nx=1000, n_traces=1, continuum_level=1000.0,
+            n_cols=100, n_rows=1000, n_traces=1, continuum_level=1000.0,
             noise_level=20.0
         )
         
@@ -348,10 +322,8 @@ class TestOptimalExtraction:
         snr_aper = np.median(spectrum_aper.flux.value / 
                             spectrum_aper.uncertainty.array)
         
-        # Optimal should have higher SNR (though not guaranteed with noise)
-        # At least check both are positive
-        assert snr_opt > 0
-        assert snr_aper > 0
+        # Weighting by the profile must gain over the plain sum
+        assert snr_opt > snr_aper > 0
 
 
 class TestSpectrum2D:
@@ -359,7 +331,7 @@ class TestSpectrum2D:
     
     def test_spectrum2d_creation(self):
         """Test Spectrum2D initialization."""
-        data = np.random.normal(100, 10, (100, 500))
+        data = np.random.default_rng(0).normal(100, 10, (500, 100))
         variance = np.abs(data)
         
         # Need a mock ScienceFrame
@@ -390,9 +362,8 @@ class TestSpectrum2D:
     def test_spectrum2d_detect_traces(self):
         """Test Spectrum2D.detect_traces() method."""
         data, variance, traces_info = create_synthetic_spectrum_2d(
-            ny=100, nx=500, n_traces=2
+            n_cols=100, n_rows=500, n_traces=2
         )
-        data, variance = data.T.copy(), variance.T.copy()     # constitution IV convention
         
         # Mock source frame
         from astropy.nddata import CCDData

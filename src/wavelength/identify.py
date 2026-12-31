@@ -59,8 +59,11 @@ def detect_arc_lines(arc_data: CCDData,
         spectrum_1d,
         height=threshold,
         distance=min_separation,
-        prominence=prominence_factor * (spectrum_1d.max() - continuum)
+        prominence=max(threshold - continuum, 1e-9) * prominence_factor
     )
+    # Each line is compared with its own height, so that a bright line does not hide the others
+    own = properties['prominences'] >= prominence_factor * (spectrum_1d[peak_indices] - continuum)
+    peak_indices = peak_indices[own]
     
     # Extract peak intensities
     intensities = spectrum_1d[peak_indices]
@@ -72,7 +75,7 @@ def detect_arc_lines(arc_data: CCDData,
         window_start = max(0, idx - 2)
         window_end = min(len(spectrum_1d), idx + 3)
         
-        window = spectrum_1d[window_start:window_end]
+        window = np.clip(spectrum_1d[window_start:window_end] - continuum, 0, None)
         window_pixels = np.arange(window_start, window_end)
         
         # Weighted centroid

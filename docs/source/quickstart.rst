@@ -57,7 +57,7 @@ This finds the object behind each trace on a Legacy Surveys image. Use ``--image
 6. Look for faint objects
 -------------------------
 
-Every run ends with these steps (:ref:`review`):
+Every run ends with these steps. Practise them on a synthetic night: :ref:`review_tutorial`.
 
 1. Open ``reduced/review/index.html`` and mark the candidates of each frame.
 2. Press *Save decisions* on each page.

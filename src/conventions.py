@@ -23,8 +23,11 @@ SPATIAL_AXIS = 1
 WAVELENGTH_DECREASES_WITH_ROW = True
 KOSMOS_SHAPE = (4096, 2148)
 KOSMOS_PLATE_SCALE = 0.259  # arcsec / px along the slit (measured against Legacy Surveys images, 2026-12-29)
-KOSMOS_GAIN = 1.4          # e- / ADU
-KOSMOS_READNOISE = 3.7     # e-
+KOSMOS_GAIN = 1.4          # e- / ADU, documented value; kept for the 002 injection grids, whose results were published with it
+KOSMOS_READNOISE = 3.7     # e-, documented value; as above
+MEASURED_GAIN = 0.6        # e- / ADU, photon transfer on flats (config/kosmos_defaults.yaml)
+MEASURED_READNOISE = 6.3   # e-, from pairs of bias frames
+MEASURED_SATURATE = 255000 # ADU, 18-bit converter
 
 
 @dataclass
