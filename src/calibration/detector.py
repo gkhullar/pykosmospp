@@ -74,6 +74,7 @@ def dark_noise(data: np.ndarray, geometry: SlitGeometry, *, gain: float, readnoi
 
     A warm detector has a strong dark signal whose fixed pattern is far above its photon noise.
     """
+    gap, edge = geometry.px(gap), geometry.px(edge)
     sides = [data[:, a:b] for a, b in ((edge, geometry.col_min - gap), (geometry.col_max + gap, data.shape[1] - edge)) if b - a >= 50]
     if not sides:
         return 0.0, readnoise, readnoise
@@ -90,6 +91,7 @@ def offslit_pedestal(data: np.ndarray, geometry: SlitGeometry, *, gap: int = 75,
     Returns zeros if there are fewer than 50 usable columns on either side.
     """
     n_rows, n_cols = data.shape
+    gap, edge, smooth_rows = geometry.px(gap), geometry.px(edge), geometry.odd_rows(smooth_rows)
     left, right = (edge, geometry.col_min - gap), (geometry.col_max + gap, n_cols - edge)
     if left[1] - left[0] < 50 or right[1] - right[0] < 50:
         return np.zeros_like(data)
@@ -115,13 +117,14 @@ class FlatResponse:
 
 
 def build_flat_response(flats: Sequence[np.ndarray], *, saturation: float,
-                        smooth_rows: int = 51, illum_scale: int = 101) -> FlatResponse:
+                        smooth_rows: int = 51, illum_scale: int = 101, binning: Tuple[int, int] = (1, 1)) -> FlatResponse:
     """Combine bias-subtracted flats (ADU) into a response image (1 outside the slit).
 
     Saturated pixels keep only the slit-jaw structure, taken from the nearest
     unsaturated rows, because they carry no pixel-to-pixel information.
     """
-    geom = SlitGeometry.from_flat(np.mean(flats, axis=0))
+    geom = SlitGeometry.from_flat(np.mean(flats, axis=0), binning=binning)
+    smooth_rows, illum_scale = geom.odd_rows(smooth_rows), geom.odd_px(illum_scale)
     saturated = np.any([f >= saturation for f in flats], axis=0)
     flat = np.mean([f - offslit_pedestal(f, geom) for f in flats], axis=0)
     c0, c1 = geom.col_min, geom.col_max + 1

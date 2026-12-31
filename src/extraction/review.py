@@ -36,7 +36,7 @@ def run_joint_search(frame, mask, geometry, fo, config: Dict) -> Optional[JointR
         return None
 
 
-def build_candidates(fo, joint: Optional[JointResult], n_rows: int) -> List[dict]:
+def build_candidates(fo, joint: Optional[JointResult], n_rows: int, tolerance: float = MATCH_TOLERANCE) -> List[dict]:
     """Union of both searches (continuum, positive), strongest first. ``track`` is the column at every row."""
     rows, mid, y = [], n_rows // 2, np.arange(n_rows)
     traces = {t.candidate_id: t for t in fo.traces}
@@ -49,7 +49,7 @@ def build_candidates(fo, joint: Optional[JointResult], n_rows: int) -> List[dict
         rows.append(dict(column=float(track[mid]), found_by="loop", status=c.status, z_loop=float(c.z),
                          z_joint=zj, fwhm=float(c.fwhm), n_negative=joint.n_negative(zj) if np.isfinite(zj) else -1, flags=list(c.flags), track=track, trace=t))
     for d in joint.detections if joint is not None else ():
-        near = [r for r in rows if abs(r["column"] - d.x_mid) <= MATCH_TOLERANCE and r["found_by"] != "joint"]
+        near = [r for r in rows if abs(r["column"] - d.x_mid) <= tolerance and r["found_by"] != "joint"]
         if near:
             r = min(near, key=lambda r: abs(r["column"] - d.x_mid))
             r.update(found_by="both", n_negative=d.n_negative, z_joint=d.z, flags=r["flags"] + d.flags)

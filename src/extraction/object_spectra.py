@@ -1,13 +1,14 @@
 """Extract wavelength-calibrated 1D spectra for the traces of one science frame."""
 
 from dataclasses import dataclass, field
-from typing import List
+from typing import List, Tuple
 
 import numpy as np
 from astropy.table import Table
 from scipy.ndimage import median_filter
 
 from .extract import extract_optimal
+from ..conventions import binned
 from ..wavelength.arc import correct_to_sky, extract_along_trace, fit_arc
 
 
@@ -59,23 +60,29 @@ def local_background(residual, mask, trace, others, *, inner: float = 14.0, oute
     return median_filter(level, smooth_rows, mode="nearest")
 
 
-def extract_object(frame, sky, mask, trace, others, arc, *, aperture_width: int = 24,
-                   arc_order: int = 5, arc_frame=None) -> ObjectSpectrum:
+def extract_object(frame, sky, mask, trace, others, arc, *, aperture_width: int = 24, arc_order: int = 5, arc_frame=None,
+                   template: Tuple[str, str] = ("Red", "2.0-low"), binning: Tuple[int, int] = (1, 1)) -> ObjectSpectrum:
     """Extract one object.
 
     frame : CalibratedFrame; sky : sky model (flat-fielded e-); arc : bias-subtracted
-    arc (ADU). Flux is total electrons per spectral pixel in the exposure.
+    arc (ADU), or a dict of one arc per group of lamps, ``{("Kr",): frame, ...}``. ``template`` is (arm, grating) of the
+    pyKOSMOS arc template. Lengths in detector pixels are converted with ``binning``. Flux is total electrons per spectral pixel in the exposure.
     """
+    bx, by = binning
+    aperture_width, half = 2 * binned(aperture_width // 2, bx), binned(4, bx)
     residual = frame.data - sky
-    bkg = local_background(residual, mask, trace, others)
+    bkg = local_background(residual, mask, trace, others, inner=binned(14.0, bx), outer=binned(60.0, bx),
+                           smooth_rows=101 if by == 1 else binned(101, by) | 1)
     obj = residual - bkg[:, None]
     variance = frame.model_variance(sky, median_filter(np.where(mask, 0.0, obj), 5))
     trace.fit_profile(obj, variance, aperture_width=aperture_width, mask=mask)
     spec = extract_optimal(obj, variance, trace, aperture_width=aperture_width, mask=mask)
     flux, err = spec.flux.value, spec.uncertainty.array
 
-    solution = fit_arc(extract_along_trace(arc, trace.spatial_positions), order=arc_order, arc_frame=arc_frame)
-    sky_spec = extract_along_trace(sky, trace.spatial_positions)
+    arcs = arc if isinstance(arc, dict) else {("Ne", "Ar", "Kr"): arc}
+    solution = fit_arc({k: extract_along_trace(a, trace.spatial_positions, half) for k, a in arcs.items()}, order=arc_order,
+                       arc_frame=arc_frame, arm=template[0], grating=template[1], bin_rows=by)
+    sky_spec = extract_along_trace(sky, trace.spatial_positions, half)
     correct_to_sky(sky_spec, solution)
     wave = solution.wavelength(np.arange(flux.size))
     lo, hi = solution.calibrated_range
@@ -97,6 +104,6 @@ def extract_object(frame, sky, mask, trace, others, arc, *, aperture_width: int 
                 SKYRMS=round(solution.sky_rms, 3) if np.isfinite(solution.sky_rms) else -1.0,
                 SKYNLIN=len(solution.sky_lines[0]), SKYORDER=solution.sky_order,
                 WAVEMIN=round(lo, 1), WAVEMAX=round(hi, 1),
-                AIRVAC="air", FLUXCAL=False, MEDSNR=round(snr, 2))
+                WAVEREF="sky" if solution.sky_order >= 0 else "arc only", AIRVAC="air", FLUXCAL=False, MEDSNR=round(snr, 2))
     t.meta.update(meta)
     return ObjectSpectrum(t, trace, solution, aperture_width, meta)

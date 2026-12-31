@@ -48,7 +48,6 @@ def _thresholds(cfg: FindObjConfig, mode: str) -> Dict[str, float]:
                 line_floor=max(line_floor, f["candidate_thresh"]), line=f["line_snr_thresh"])
 
 
-STRAIGHT_MAX_DRIFT = 8.0      # px end to end; at S/N_opt 8 absorption still matters at 6 px
 
 
 def _detect_all(R, V, mask, geom, cfg, mode, exclude) -> List[DetectionCandidate]:
@@ -349,7 +348,7 @@ def find_objects(inp: FindObjectsInput) -> FindObjectsResult:
         straight = []
         for c in back:
             known = [q for q in cands if _same(c, q, n_rows)]
-            if abs(c.drift) > STRAIGHT_MAX_DRIFT or any(q.status == "CONFIRMED" for q in known):
+            if abs(c.drift) > f["straight_max_drift"] or any(q.status == "CONFIRMED" for q in known):
                 continue
             if known:                                   # already a weak candidate: only flag it
                 c = known[0]

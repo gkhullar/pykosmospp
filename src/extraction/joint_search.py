@@ -69,7 +69,7 @@ class JointResult:
         return int((self.negative_peaks >= z).sum())
 
 
-def _channels(residual, sky, variance, mask, tracks, cols):
+def _channels(residual, sky, variance, mask, tracks, cols, halfwidth=MASK_HALFWIDTH):
     """Average rows into channels. Returns values, errors, mean row and object mask per channel."""
     n_rows = residual.shape[0]
     R, S, good = residual[:, cols], sky[:, cols], ~mask[:, cols]
@@ -77,7 +77,7 @@ def _channels(residual, sky, variance, mask, tracks, cols):
     x = np.arange(cols.start, cols.stop)[None, :]
     covered = np.zeros(R.shape, bool)
     for t in tracks:
-        covered |= np.abs(x - t[:, None]) <= MASK_HALFWIDTH
+        covered |= np.abs(x - t[:, None]) <= halfwidth
     y, e, row, bad = [], [], [], []
     for b in range(N_BLOCKS):
         r = np.arange(b * n_rows // N_BLOCKS, (b + 1) * n_rows // N_BLOCKS)
@@ -97,43 +97,43 @@ def _channels(residual, sky, variance, mask, tracks, cols):
     return np.array(y), np.array(e), np.array(row), np.array(bad)
 
 
-def _highpass(y, bad, window=201):
+def _highpass(y, bad, window=201, smooth=20):
     """Remove structure along the slit much wider than a source; masked columns become zero."""
     x, out = np.arange(y.shape[1]), np.empty_like(y)
     for j in range(len(y)):
         ok = ~bad[j]
         v = np.interp(x, x[ok], y[j][ok])
-        v -= gaussian_filter1d(median_filter(v, window, mode="nearest"), 20)
+        v -= gaussian_filter1d(median_filter(v, window, mode="nearest"), smooth)
         out[j] = np.where(bad[j], 0, v)
     return out
 
 
-def _trimmed(z, bad):
+def _trimmed(z, bad, edge=EDGE):
     out = np.where(bad, 0, z)
-    out[:, :EDGE] = out[:, -EDGE:] = 0
+    out[:, :edge] = out[:, -edge:] = 0
     return out
 
 
-def _noise(z, bad):
+def _noise(z, bad, edge=EDGE):
     """Eigenmodes of the channel covariance and their power spectra along the slit."""
     free = ~bad.any(axis=0)
-    free[:EDGE] = free[-EDGE:] = False
+    free[:edge] = free[-edge:] = False
     A = z[:, free]
     limit = 4 * 1.4826 * np.median(np.abs(A - np.median(A, axis=1)[:, None]), axis=1)[:, None]
     A = np.clip(A, -limit, limit)
     _, modes = np.linalg.eigh(A @ A.T / A.shape[1])
-    m = modes.T @ np.clip(_trimmed(z, bad), -limit, limit)
+    m = modes.T @ np.clip(_trimmed(z, bad, edge), -limit, limit)
     power = gaussian_filter1d(np.abs(np.fft.rfft(m, N_FFT, axis=1)) ** 2 / free.sum(), 25, axis=1, mode="nearest")
     return modes, np.maximum(power, 0.15 * np.median(power, axis=1)[:, None])
 
 
-def _match(z, modes, power, curve, u, scale, widths=WIDTHS):
+def _match(z, modes, power, curve, u, scale, widths=WIDTHS, bends=BENDS):
     """Matched-filter z for (amplitude, bend, slope, width, column)."""
     k = np.fft.rfftfreq(N_FFT) * 2 * np.pi
     F = np.fft.rfft(modes.T @ z, N_FFT, axis=1) / power
-    out = np.empty((len(AMPLITUDES), len(BENDS), len(SLOPES), len(widths), z.shape[1]))
+    out = np.empty((len(AMPLITUDES), len(bends), len(SLOPES), len(widths), z.shape[1]))
     for i, a in enumerate(AMPLITUDES):
-        for j, b in enumerate(BENDS):
+        for j, b in enumerate(bends):
             phase = np.exp(-1j * k[None] * (a * curve + b * u ** 2)[:, None])
             for s, slope in enumerate(SLOPES):
                 T = modes.T @ (phase * ((1 + slope * u) * scale)[:, None])
@@ -146,14 +146,14 @@ def _match(z, modes, power, curve, u, scale, widths=WIDTHS):
     return out
 
 
-def _peaks(profile, threshold, n_max=40):
+def _peaks(profile, threshold, separation=PEAK_SEPARATION, n_max=40):
     p, out = np.where(np.isfinite(profile), profile, -np.inf), []
     while len(out) < n_max:
         j = int(np.argmax(p))
         if p[j] <= threshold:
             break
         out.append(j)
-        p[max(0, j - PEAK_SEPARATION):j + PEAK_SEPARATION + 1] = -np.inf
+        p[max(0, j - separation):j + separation + 1] = -np.inf
     return out
 
 
@@ -179,49 +179,51 @@ def joint_search(residual: np.ndarray, sky: np.ndarray, variance: np.ndarray, ma
     if n_cols > N_FFT - 100:
         raise ValueError(f"Slit of {n_cols} columns is too long for the joint search")
     u_row = 2 * np.arange(n_rows) / (n_rows - 1) - 1
-    curve = 0.5 * default_drift * u_row if reference is None else reference - reference[n_rows // 2]
-    y, e, row, bad = _channels(residual, sky, variance, mask, bright_tracks, cols)
-    if (~bad.any(axis=0)).sum() < MIN_FREE_COLUMNS:
+    widths, bends, edge, separation = (geometry.px(v) for v in (WIDTHS, BENDS, EDGE, PEAK_SEPARATION))
+    min_free = geometry.px(MIN_FREE_COLUMNS)
+    curve = 0.5 * geometry.px(default_drift) * u_row if reference is None else reference - reference[n_rows // 2]
+    y, e, row, bad = _channels(residual, sky, variance, mask, bright_tracks, cols, geometry.px(MASK_HALFWIDTH))
+    if (~bad.any(axis=0)).sum() < min_free:
         raise ValueError("Too few free columns to measure the column pattern")
-    z = _highpass(y, bad) / e[:, None]
+    z = _highpass(y, bad, geometry.odd_px(201), geometry.px(20)) / e[:, None]
     at = np.rint(row).astype(int)
     c, u, scale = curve[at], u_row[at], np.median(e) / e
     searched = bad.mean(axis=0) <= 0.3
-    searched[:EDGE] = searched[-EDGE:] = False
+    searched[:edge] = searched[-edge:] = False
     x = np.arange(n_cols)
 
     noise_mask = bad.copy()
     for _ in range(N_ITER):
-        modes, power = _noise(z, noise_mask)
-        grid = _match(_trimmed(z, bad), modes, power, c, u, scale)
+        modes, power = _noise(z, noise_mask, edge)
+        grid = _match(_trimmed(z, bad, edge), modes, power, c, u, scale, widths, bends)
         flat = grid.reshape(-1, n_cols)
         best = np.where(searched, flat.max(axis=0), np.nan)
         found = bad.copy()
-        for j in _peaks(best, snr_thresh - 0.5):
+        for j in _peaks(best, snr_thresh - 0.5, separation):
             ia, ib, _, iw = np.unravel_index(flat[:, j].argmax(), grid.shape[:4])
-            found |= np.abs(x - j - (AMPLITUDES[ia] * c + BENDS[ib] * u ** 2)[:, None]) <= max(5, WIDTHS[iw])
-        if (found == noise_mask).all() or (~found.any(axis=0)).sum() < MIN_FREE_COLUMNS:
+            found |= np.abs(x - j - (AMPLITUDES[ia] * c + bends[ib] * u ** 2)[:, None]) <= max(geometry.px(5), widths[iw])
+        if (found == noise_mask).all() or (~found.any(axis=0)).sum() < min_free:
             break
         noise_mask = found
 
     negative = np.where(searched, (-flat).max(axis=0), np.nan)
-    neg = [(j, negative[j]) for j in _peaks(negative, snr_thresh)]
+    neg = [(j, negative[j]) for j in _peaks(negative, snr_thresh, separation)]
     whole = y - np.median(y[:, ~bad.any(axis=0)], axis=1)[:, None]
-    unmasked = _match(_trimmed(whole / e[:, None], np.zeros_like(bad)), modes, power, c, u, scale)
+    unmasked = _match(_trimmed(whole / e[:, None], np.zeros_like(bad), edge), modes, power, c, u, scale, widths, bends)
 
     detections = []
-    for j in _peaks(best, snr_thresh):
+    for j in _peaks(best, snr_thresh, separation):
         ia, ib, _, iw = np.unravel_index(flat[:, j].argmax(), grid.shape[:4])
-        a, b = float(AMPLITUDES[ia]), BENDS[ib]
+        a, b = float(AMPLITUDES[ia]), bends[ib]
         flags = []
-        if any(abs(j - i) <= PEAK_SEPARATION + 2 and v > 0.5 * best[j] for i, v in neg):
+        if any(abs(j - i) <= separation + geometry.px(2) and v > 0.5 * best[j] for i, v in neg):
             flags.append("beside_negative")
         if a <= 0.25 and b == 0:
             flags.append("nearly_straight")
-        if not searched[max(0, j - 30):j + 31].all():
+        if not searched[max(0, j - geometry.px(30)):j + geometry.px(30) + 1].all():
             flags.append("near_bright_or_edge")
         detections.append(JointDetection(
-            x_mid=float(cols.start + j), z=float(best[j]), amplitude=a, bend=b, fwhm=WIDTHS[iw],
+            x_mid=float(cols.start + j), z=float(best[j]), amplitude=a, bend=b, fwhm=widths[iw],
             track=cols.start + j + a * curve + b * u_row ** 2, n_negative=sum(v >= best[j] for _, v in neg), flags=flags))
     return JointResult(detections, cols.start + x, best, negative, unmasked.reshape(-1, n_cols).max(axis=0),
                        np.array([v for _, v in neg]), "straight drift" if reference is None else "brightest trace")

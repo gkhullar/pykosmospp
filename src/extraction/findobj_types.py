@@ -15,6 +15,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
+from ..conventions import binned
+
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
@@ -34,6 +36,7 @@ DEFAULT_CONFIG: Dict[str, Dict[str, Any]] = {
         "max_find_iter": 3,
         "n_spec_blocks": 16,
         "max_drift": 20.0,
+        "straight_max_drift": 8.0,      # px end to end; at S/N_opt 8 absorption still matters at 6 px
         "clip_sigma": 5.0,
         "highpass_window": 301,
         "z_renormalize": True,
@@ -105,6 +108,14 @@ _DEPRECATED_ALIASES = {
     (None, "min_snr"): ("findobj", "snr_thresh"),
 }
 
+# Lengths along the slit and along the dispersion; all other parameters do not depend on binning
+_COLUMNS = (("findobj", "find_fwhm"), ("findobj", "pypeit_fwhm"), ("findobj", "find_trim_edge"), ("findobj", "max_drift"),
+            ("findobj", "straight_max_drift"), ("findobj", "highpass_window"), ("findobj", "line_fwhm_spat"),
+            ("findobj", "line_bg_window"), ("trace", "trace_maxdev"), ("trace", "trace_maxshift"), ("skysub", "min_mask_halfwidth"),
+            ("tilt", "tilt_bin_cols"), ("ab", "min_dither"), ("ab", "max_dither"))
+_ROWS = (("findobj", "line_fwhm_spec"), ("skysub", "superblock_rows"))
+_FLOATS = {("findobj", "max_drift"), ("findobj", "straight_max_drift"), ("findobj", "pypeit_fwhm")}
+
 
 class FindObjConfig:
     """Resolved configuration for object finding.
@@ -168,6 +179,17 @@ class FindObjConfig:
             return [float(ff)] if np.isscalar(ff) else [float(f["pypeit_fwhm"])]
         ff = f["find_fwhm"]
         return [float(ff)] if np.isscalar(ff) else [float(x) for x in ff]
+
+    def binned(self, bin_x: int, bin_y: int) -> "FindObjConfig":
+        """Copy with every length, given in detector pixels, converted to pixels of a binned frame (005 FR-008)."""
+        new = FindObjConfig(self._d)
+        for keys, factor in ((_COLUMNS, bin_x), (_ROWS, bin_y)):
+            for sec, key in keys:
+                value = new._d[sec].get(key)
+                if value is not None and factor != 1:
+                    value = float(value) if (sec, key) in _FLOATS else value
+                    new._d[sec][key] = binned(value, factor)
+        return new
 
     def to_dict(self) -> Dict[str, Dict[str, Any]]:
         return copy.deepcopy(self._d)

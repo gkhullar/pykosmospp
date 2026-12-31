@@ -15,6 +15,7 @@ Single source of truth for array orientation used by every 002 module.
 """
 
 from dataclasses import dataclass
+from typing import Optional
 
 import numpy as np
 
@@ -25,6 +26,15 @@ KOSMOS_SHAPE = (4096, 2148)
 KOSMOS_PLATE_SCALE = 0.259  # arcsec / px along the slit (measured against Legacy Surveys images, 2026-12-29)
 KOSMOS_GAIN = 1.4          # e- / ADU
 KOSMOS_READNOISE = 3.7     # e-
+
+
+def binned(n, factor: int):
+    """A length in detector pixels as a length in binned pixels. Integers stay integers (at least 1); lists are converted per item."""
+    if n is None or factor == 1:
+        return n
+    if isinstance(n, (list, tuple)):
+        return type(n)(binned(v, factor) for v in n)
+    return max(1, int(round(n / factor))) if isinstance(n, (int, np.integer)) else n / factor
 
 
 @dataclass
@@ -45,7 +55,28 @@ class SlitGeometry:
     col_max: int
     n_rows: int
     n_cols: int
-    plate_scale: float = KOSMOS_PLATE_SCALE
+    plate_scale: Optional[float] = None      # default: KOSMOS_PLATE_SCALE x bin_x
+    bin_x: int = 1                           # detector pixels per file pixel along the slit
+    bin_y: int = 1                           # and along the dispersion
+
+    def __post_init__(self):
+        if self.plate_scale is None:
+            self.plate_scale = KOSMOS_PLATE_SCALE * self.bin_x
+
+    def px(self, n):
+        """Length along the slit, given in detector pixels, in columns of this file."""
+        return binned(n, self.bin_x)
+
+    def rows(self, n):
+        """Length along the dispersion, given in detector pixels, in rows of this file."""
+        return binned(n, self.bin_y)
+
+    def odd_px(self, n: int) -> int:
+        """As ``px``, but odd: for windows."""
+        return self.px(n) if self.bin_x == 1 else self.px(n) | 1
+
+    def odd_rows(self, n: int) -> int:
+        return self.rows(n) if self.bin_y == 1 else self.rows(n) | 1
 
     @property
     def shape(self):
@@ -68,7 +99,7 @@ class SlitGeometry:
 
     @classmethod
     def from_flat(cls, flat: np.ndarray, frac: float = 0.5,
-                  row_frac: tuple = (0.25, 0.75)) -> "SlitGeometry":
+                  row_frac: tuple = (0.25, 0.75), binning: tuple = (1, 1)) -> "SlitGeometry":
         """Measure the illuminated slit from a flat field.
 
         The spatial profile is the median over the central rows; illuminated
@@ -87,7 +118,7 @@ class SlitGeometry:
         starts = np.where(edges == 1)[0]
         stops = np.where(edges == -1)[0] - 1
         k = int(np.argmax(stops - starts))
-        return cls(int(starts[k]), int(stops[k]), n_rows, n_cols)
+        return cls(int(starts[k]), int(stops[k]), n_rows, n_cols, bin_x=binning[0], bin_y=binning[1])
 
     def slit_mask(self) -> np.ndarray:
         """Boolean mask, True outside the illuminated slit."""

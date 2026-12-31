@@ -19,13 +19,13 @@ def flat_defects(response: np.ndarray, saturated: np.ndarray, geometry, *, depth
     A defect is a dip deeper than ``depth`` in at least half of the usable blocks of rows.
     """
     c0, c1 = geometry.col_min, geometry.col_max + 1
-    dips = []
-    for i in range(0, response.shape[0] - BLOCK + 1, BLOCK):
-        good_rows = saturated[i:i + BLOCK, c0:c1].mean(axis=1) < 0.001
-        if good_rows.sum() < BLOCK // 4:
+    dips, block, width = [], geometry.rows(BLOCK), geometry.odd_px(WIDTH)
+    for i in range(0, response.shape[0] - block + 1, block):
+        good_rows = saturated[i:i + block, c0:c1].mean(axis=1) < 0.001
+        if good_rows.sum() < block // 4:
             continue
-        level = np.median(response[i:i + BLOCK, c0:c1][good_rows], axis=0)
-        dips.append(1 - level / median_filter(level, WIDTH, mode="nearest"))
+        level = np.median(response[i:i + block, c0:c1][good_rows], axis=0)
+        dips.append(1 - level / median_filter(level, width, mode="nearest"))
     if len(dips) < 2:
         return None
     dips = np.array(dips)
@@ -67,12 +67,12 @@ def add_stars(rows: List[dict], east, north, stars, field, radius: float) -> Non
         r.update(flags=",".join(flags), not_checked=",".join(missing))
 
 
-def add_evidence(rows: List[dict], defects: Optional[List[Tuple[int, float]]], config: dict) -> None:
+def add_evidence(rows: List[dict], defects: Optional[List[Tuple[int, float]]], config: dict, bin_x: int = 1) -> None:
     """Add flags and their numbers to the candidate rows in place."""
     for r in rows:
         r.update(defect_col=np.nan, defect_depth=np.nan, overlap_with=np.nan, overlap_share=np.nan,
                  not_checked=["defect"] if defects is None else [])
-        near = [(float(np.mean(np.abs(r["track"] - c) <= config["defect_distance"])), d, c) for c, d in defects or ()]
+        near = [(float(np.mean(np.abs(r["track"] - c) <= config["defect_distance"] / bin_x)), d, c) for c, d in defects or ()]
         near = [n for n in near if n[0] >= config["defect_share"]]
         if near:
             _, r["defect_depth"], r["defect_col"] = max(near, key=lambda n: n[1])

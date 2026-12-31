@@ -86,11 +86,11 @@ class TiltModel:
                     flags=list(self.flags))
 
 
-def _centroid(profile: np.ndarray, guess: float, half: int = 3) -> Optional[float]:
+def _centroid(profile: np.ndarray, guess: float, half: int = 3, reach: int = 8) -> Optional[float]:
     """Peak centroid near ``guess`` after removing a local baseline."""
     n = profile.size
     k = int(round(guess))
-    lo, hi = max(k - 8, 0), min(k + 9, n)
+    lo, hi = max(k - reach, 0), min(k + reach + 1, n)
     if hi - lo < 5:
         return None
     seg = profile[lo:hi]
@@ -104,11 +104,11 @@ def _centroid(profile: np.ndarray, guess: float, half: int = 3) -> Optional[floa
 
 
 def find_lines(spectrum: np.ndarray, nlines: int = 25, min_sep: int = 15,
-               nsigma: float = 10.0) -> np.ndarray:
+               nsigma: float = 10.0, window: int = 51, distance: int = 5) -> np.ndarray:
     """Rows of the strongest isolated emission lines in a 1D spectrum (rows)."""
-    hp = spectrum - ndimage.median_filter(spectrum, size=51, mode="nearest")
+    hp = spectrum - ndimage.median_filter(spectrum, size=window, mode="nearest")
     mad = 1.4826 * np.median(np.abs(hp - np.median(hp))) + 1e-12
-    peaks, props = signal.find_peaks(hp, prominence=nsigma * mad, distance=5)
+    peaks, props = signal.find_peaks(hp, prominence=nsigma * mad, distance=distance)
     if peaks.size == 0:
         return peaks
     # isolation: no other peak above 20% of this one's height within min_sep
@@ -157,9 +157,12 @@ def fit_tilt_model(frame: np.ndarray, geometry, mask: Optional[np.ndarray] = Non
     n_rows, n_cols = frame.shape
     x_ref = geometry.center
     c0 = int(round(x_ref))
-    central = np.nanmedian(frame[:, max(c0 - 10, geometry.col_min):c0 + 11], axis=1)
+    central = np.nanmedian(frame[:, max(c0 - geometry.px(10), geometry.col_min):c0 + geometry.px(10) + 1], axis=1)
     central = np.nan_to_num(central, nan=np.nanmedian(central))
-    lines = find_lines(central, nlines=nlines, nsigma=nsigma_lines)
+    bin_cols, margin_rows = geometry.px(bin_cols), geometry.rows(margin_rows)
+    near = dict(half=geometry.rows(3), reach=geometry.rows(8))
+    lines = find_lines(central, min_sep=geometry.rows(15), nlines=nlines, nsigma=nsigma_lines, window=geometry.odd_rows(51),
+                       distance=geometry.rows(5))
     lines = lines[(lines > margin_rows) & (lines < n_rows - margin_rows)]
     if lines.size < 3:
         raise ValueError(f"Too few lines ({lines.size}) to fit a tilt model")
@@ -171,13 +174,13 @@ def fit_tilt_model(frame: np.ndarray, geometry, mask: Optional[np.ndarray] = Non
     xs, ys, ds = [], [], []
     for r0 in lines:
         ref_prof = central
-        y_ref = _centroid(ref_prof, r0)
+        y_ref = _centroid(ref_prof, r0, **near)
         if y_ref is None:
             continue
         pred = {}
         for j in order:
             c = starts[j]
-            lo, hi = max(int(y_ref) - 40, 0), min(int(y_ref) + 41, n_rows)
+            lo, hi = max(int(y_ref) - geometry.rows(40), 0), min(int(y_ref) + geometry.rows(40) + 1, n_rows)
             prof = np.nanmedian(frame[lo:hi, c:c + bin_cols], axis=1)
             if not np.all(np.isfinite(prof)):
                 continue
@@ -188,11 +191,11 @@ def fit_tilt_model(frame: np.ndarray, geometry, mask: Optional[np.ndarray] = Non
                 guess = pred[nearest]
             else:
                 guess = y_ref
-            yc = _centroid(prof, guess - lo)
+            yc = _centroid(prof, guess - lo, **near)
             if yc is None:
                 continue
             yc += lo
-            if done and abs(yc - guess) > 3.0:
+            if done and abs(yc - guess) > geometry.rows(3.0):
                 continue
             pred[j] = yc
             xs.append(centers[j])
