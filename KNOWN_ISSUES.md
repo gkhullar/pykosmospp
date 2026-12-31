@@ -54,7 +54,8 @@ Owner: user + next session. Target tasks are in `specs/001-galaxy-spec-pipeline/
 | Errors | 1.3–1.4× too small between sky lines on real frames (same report). |
 | False candidates | 12–13 per frame beyond the extracted objects. By design; decide on the review page. |
 | Joint search tuned and tested on the same two frames | Repeat on another night (003/T018). |
-| Human truth | The review page now makes it easy to mark (003/T017 = 002/T012). **User action.** |
+| Human truth | Marked for both frames (003/T017, `tests/fixtures/truth/`). It covers listed candidates only. |
+| CONFIRMED depends on what else is in the slit | With six sources of S/N_opt 60–250 injected, the five real objects keep CONFIRMED in 26 of 60 cases, against 10 of 10 without. They stay listed. Specified in 004. |
 | Defective columns 515, 560, 626, 698, 722, 736 | Give strong negative peaks beside false candidates. Flat-field correction there not checked (003/T020). |
 
 ## Feature 002 — open items and caveats

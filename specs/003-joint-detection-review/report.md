@@ -30,7 +30,7 @@ FWHM 4, 6 or 9 px; flat, red, blue or broken spectra; random bend of 1 px rms.
 | science.0025 | 13 | 6 | 11 |
 | science.0028 | 12 | 6 | 7 |
 
-Some of these may be real; no human truth exists yet (T017).
+Judged by the observer in §6.
 
 ## 3. Tracing: within 2 px rms of the truth, of 48
 
@@ -92,6 +92,19 @@ pyKOSMOS sky windows, noiseless source, share of flux returned:
 
 Without decisions, all 10 extracted spectra of the two frames are identical to those made before this feature.
 
+## 6. Comparison with human marks (T017)
+
+Truth: `tests/fixtures/truth/`, 35 candidates in two frames: 10 real (the same 5 objects), 22 not real, 1 same light as another
+object, 2 unsure.
+
+- Automatic extraction agrees with the marks: 10 of 10 real extracted, no rejected candidate extracted.
+- z in the main search does not separate them: real ≥ 18.4, not real ≤ 22.1. 3 of the 8 CONFIRMED in `science.0028` were rejected.
+- z in the joint search does: real ≥ 26.1, not real ≤ 12.6. These frames were also used to develop it.
+- Of the 13 candidates found only by the joint search, none is a confirmed new object: 10 not real, 1 same light as another object,
+  2 unsure (one position, in both frames).
+
+The marks cover only listed candidates, so they do not measure completeness.
+
 ## Not covered
 
-A/B mode; another night; comparison with human-marked truth. See research.md §4.
+A/B mode; another night. See research.md §4.

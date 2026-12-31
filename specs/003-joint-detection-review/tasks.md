@@ -32,7 +32,7 @@ T006, T010 and T013 were written after the code, not before.
 
 ## Cross-cutting
 - [x] T016 Provenance: `provenance_<time>.yaml`, `PIPEVER` (constitution III)
-- [ ] T017 [USER] Mark every candidate of `science.0025` and `science.0028` on the review page. This becomes the human truth of 002/T012
+- [x] T017 [USER] Mark every candidate of `science.0025` and `science.0028` on the review page → `tests/fixtures/truth/`, report.md §6. 002/T012 stays open for columns at rows 500 and 3500, FWHM and an A/B dataset
 - [ ] T018 Repeat T007 on a frame from another night
 - [ ] T019 Sky-line residuals: compare the global sky model with local windows (research F3)
 - [ ] T020 Check the flat-field correction at the defective columns (research §1)

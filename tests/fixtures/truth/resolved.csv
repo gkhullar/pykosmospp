@@ -1,0 +1,4 @@
+frame,column,decision,same_as,note
+science.0025,1306.0,same,1292.8,"same light as 1292.8, not a separate object; confirmed by the observer 2026-12-30"
+science.0025,1172.0,unsure,,"same position as 1171.0 in science.0028; confirmed by the observer 2026-12-30"
+science.0028,1171.0,unsure,,"same position as 1172.0 in science.0025; confirmed by the observer 2026-12-30"
