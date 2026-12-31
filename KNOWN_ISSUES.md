@@ -37,6 +37,7 @@ Owner: user + next session. Target tasks are in `specs/001-galaxy-spec-pipeline/
 |---|---|
 | Spectra are not flux calibrated | Deferred by the user; photometry will set the scale (001 spec, Out of Scope note). |
 | Blueward of 5461 Å and redward of 8854 Å | Wavelengths are extrapolated (`wave_extrapolated` column), no arc or sky line constrains them; error may reach a few Å. |
+| No order-blocking filter | None was used on the nights reduced so far. Light bluer than about 4500 Å can appear at twice its wavelength, so beyond about 7400 Å spectra of blue objects may be contaminated. Not measured; no warning in the products yet (005 US3). |
 | Strong OH residuals | Redward of ~7200 Å, worst at 8280–8350 and 8760–8840 Å. The noise model does not include them. |
 | Amplifier step at column 1024 | Sky level differs by 5–10% across it after flat-fielding; the object at x ≈ 1015 lies on it and needs a visual check. |
 | Slit identification | Needs several objects on the slit: ambiguous on 7 of 8 held-out frames. There, angle and direction come from the header, checked on 7 frames of 3 fields. Of 18 synthetic fields, 17 were recovered to <1 arcsec and one was correctly called ambiguous; no wrong field was accepted. Real data: one field only. |

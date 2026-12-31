@@ -91,6 +91,7 @@ As the observer I want one page per stack, marked exactly like the page of a fra
 ## Open questions for the observer
 
 1. For the target with the offset across the slit: are both strips wanted, and was the slit meant to lie at `OBJANGLE` + 90°?
+   Unknown to the observer for now (2026-12-31). Not blocking: strips are stacked separately (FR-002) from the header positions.
 2. Is one page per strip acceptable, instead of one page per target?
 
 ## Gates before the plan (constitution)
