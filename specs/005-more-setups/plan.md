@@ -8,7 +8,7 @@
 |---|---|
 | I. Approved packages only | numpy, scipy, astropy, matplotlib. No new dependency |
 | II. Upstream check | research.md §0, 2026-12-31, before this plan |
-| II. Parameter names | no new settings; limits stay in detector pixels |
+| II. Parameter names | one new setting, `detector.by_binning`; limits stay in detector pixels |
 | III. Provenance | `BINX`, `BINY`, `SETUP`, `ARCFILE` (all frames of the set), `WAVEREF`, `GAIN`, `RDNOISE` in every product |
 | IV. Detector conventions | unchanged; `SlitGeometry` carries the binning |
 | IV. Modules | changes only: `conventions`, `io/inventory`, `wavelength/{arc,tilt}`, `extraction/*`, `quality/{slit_identify,review_page}`, `pipeline` |

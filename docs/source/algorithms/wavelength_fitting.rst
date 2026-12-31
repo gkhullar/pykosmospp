@@ -70,7 +70,7 @@ The slit position sets the wavelength range, so each set-up uses the pyKOSMOS te
    * - blue, 2.05-high, 1×1
      - ``Blue0.86-high``
      - 4135--7042 Å
-     - at most @B11@ Å
+     - at most 0.06 Å
    * - blue, 2.05-high, 2×2
      - ``Blue0.86-high``, averaged by 2
      - 4135--7041 Å

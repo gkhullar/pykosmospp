@@ -431,18 +431,21 @@ def add_review_arguments(p):
 
 def cmd_review(args):
     """Record decisions about candidates and write the review page of one frame."""
-    from .extraction.review import decisions_path, merge_decisions, read_decisions, write_decisions
+    from astropy.table import Table
+    from .extraction.review import MATCH_TOLERANCE, decisions_path, match_tolerance, merge_decisions, read_decisions, write_decisions
     from .quality.review_page import review_frame
     logger = logging.getLogger(__name__)
     try:
         if args.decisions is not None and not args.decisions.exists():
             raise FileNotFoundError(f'{args.decisions} does not exist')
         new = read_decisions(args.decisions) if args.decisions is not None else []
+        listed = args.reduced_dir / 'review' / f'{args.frame}_candidates.ecsv'
+        tolerance = match_tolerance(Table.read(listed)) if listed.exists() else MATCH_TOLERANCE
         new = merge_decisions(new, [dict(column=c, decision='real', note='') for c in args.real]
-                              + [dict(column=c, decision='not_real', note='') for c in args.not_real])
+                              + [dict(column=c, decision='not_real', note='') for c in args.not_real], tolerance)
         if new:
             path = decisions_path(args.reduced_dir, args.frame)
-            write_decisions(path, merge_decisions(read_decisions(path), new))
+            write_decisions(path, merge_decisions(read_decisions(path), new, tolerance))
             logger.info(f'{len(new)} decisions recorded in {path}. Reduce the frame again to apply them.')
         logger.info(f'Review page: {review_frame(args.reduced_dir, args.frame, image_config(args), blind=args.blind or None)}')
     except (OSError, ValueError) as exc:

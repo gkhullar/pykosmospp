@@ -45,6 +45,16 @@ the repository.
 | CONFIRMED depends on what else is in the slit | With six sources of S/N_opt 60–250 injected, the five real objects keep CONFIRMED in 26 of 60 cases, against 10 of 10 without. They stay listed, so check the review page (004). |
 | Defective columns 515, 560, 626, 698, 722, 736 | Give strong negative peaks beside false candidates. Flat-field correction there not checked (003/T020). |
 
+## Feature 005 — open items and caveats
+
+| Item | Status |
+|---|---|
+| Second-order light | No order-blocking filter was used. Red spectra carry `ORDER2`; the size of the effect is not measured. |
+| Red centre slit | One night on sky, so nothing could be held out. |
+| Blue sky lines | 5–7 lines, none below 5461 Å except Hg 4358: the correction is a constant. |
+| Bright sky lines at 2×2 | Residuals 1.3–1.4 times the noise. |
+| No human marks | Pages of all 20 frames wait for the observer (005/T019). |
+
 ## Feature 007 — open items and caveats
 
 | Item | Status |
