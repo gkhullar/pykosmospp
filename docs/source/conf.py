@@ -12,8 +12,8 @@ import sys
 project = 'pyKOSMOS++'
 copyright = '2025-2026, Gourav Khullar'
 author = 'Gourav Khullar'
-release = '0.4.0.dev0'
-version = '0.3.0'
+release = '0.6.0'
+version = '0.6.0'
 
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration

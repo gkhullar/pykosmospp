@@ -25,6 +25,7 @@ PIXSCALE = 0.262             # arcsec per pixel of the cube (Legacy Surveys nati
 SIZE = 1500                  # pixels, 6.5 arcmin; longer than the KOSMOS slit
 LEGACY_SOFTENING = 0.02      # nanomaggies per pixel
 MATCH_BANDS = "rigzVRIBu"    # first one present is used for the match
+GAP_LAYER, GAP_SHARE = "ls-dr9", 0.01          # DR10 lacks strips of single bands that DR9 has (008)
 FILTER_KEYS = ("BAND", "FILTER", "FILTNAM", "FILTER1", "FILTER2")
 ZEROPOINT_KEYS = ("MAGZERO", "MAGZP", "PHOTZP", "ZPT")
 
@@ -181,6 +182,20 @@ def load_legacy(path, ra: float, dec: float, bands: str = "griz") -> FieldImage:
     return FieldImage(cube, list(bands), float(ra), float(dec), LEGACY_SOFTENING, [22.5] * len(bands), "Legacy Surveys")
 
 
+def fill_gaps(image: FieldImage, other: FieldImage) -> FieldImage:
+    """Bands with a gap (pixels exactly zero) taken whole from another image on the same grid.
+
+    The whole band, because the resampled survey image is also wrong for about 12 pixels beside a gap.
+    Pixels that the other image lacks keep their own value.
+    """
+    cube = image.cube.copy()
+    for k, band in enumerate(image.bands):
+        if band in other.bands and np.mean(cube[k] == 0) > GAP_SHARE:
+            new = other.cube[other.bands.index(band)]
+            cube[k] = np.where(new == 0, cube[k], new)
+    return replace(image, cube=cube)
+
+
 def _degrees(value, unit) -> Optional[float]:
     if value is None or value == "":
         return None
@@ -213,7 +228,14 @@ def load_field_image(settings: dict, header, cache_dir) -> Optional[FieldImage]:
         if ra is None or dec is None:
             raise ValueError("The field position is unknown; set identify.ra and identify.dec")
         from .slit_identify import fetch_legacy_cutout
-        return load_legacy(fetch_legacy_cutout(ra, dec, cache_dir, layer=settings.get("layer") or "ls-dr10"), ra, dec)
+        layer = settings.get("layer") or "ls-dr10"
+        image = load_legacy(fetch_legacy_cutout(ra, dec, cache_dir, layer=layer), ra, dec)
+        if layer != GAP_LAYER and any(np.mean(image.cube[image.bands.index(b)] == 0) > GAP_SHARE for b in "grz" if b in image.bands):
+            try:
+                image = fill_gaps(image, load_legacy(fetch_legacy_cutout(ra, dec, cache_dir, layer=GAP_LAYER), ra, dec))
+            except (OSError, ValueError) as exc:
+                logger.warning(f"The survey image has gaps that could not be filled: {exc}")
+        return image
     if not settings.get("image_path"):
         raise ValueError(f"identify.image_source is '{source}', but identify.image_path is not set")
     path = Path(settings["image_path"]).expanduser()

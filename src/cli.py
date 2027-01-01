@@ -541,8 +541,56 @@ def cmd_stack(args):
     for s in done:
         print(f"{s.name}: " + ", ".join(f"{f.name} ({f.shift:+.1f} columns, from {f.shift_source})" for f in s.frames))
         print("".join(f"  {n}\n" for n in s.notes), end="")
+    print('Stacks are experimental until version 1.0: check them against the single frames.')
     print(f"Groups and shifts, which you can edit: {(args.reduced_dir / 'stacks' / 'groups.csv').resolve()}")
     print('\n'.join(closing_lines(args.reduced_dir / 'stacks')))
+    return EXIT_SUCCESS
+
+
+def add_sheets_arguments(p):
+    """Arguments of ``kosmos-reduce sheets``."""
+    p.add_argument('reduced_dir', type=Path, help='Output directory of a previous reduction')
+    p.add_argument('--target', action='append', metavar='NAME', help='Only this target (repeatable)')
+    p.add_argument('--no-desi', action='store_true', help='Do not look for DESI spectra')
+    p.add_argument('--processes', type=int, default=2, metavar='N', help='Targets drawn at the same time (default: 2)')
+    return add_image_arguments(p)
+
+
+def cmd_sheets(args):
+    """One PDF per target: every object with its spectra, place on the sky, colours and DESI spectrum (008)."""
+    from concurrent.futures import ProcessPoolExecutor
+    from multiprocessing import get_context
+    from .io.organize import last_run
+    from .quality.object_sheets import targets, write_sheets
+    logger = logging.getLogger(__name__)
+    try:
+        todo = targets(args.reduced_dir)
+        if not todo:
+            raise FileNotFoundError(f'No reduced frames in {args.reduced_dir}')
+        unknown = set(args.target or ()) - set(todo)
+        if unknown:
+            raise ValueError(f"no target {', '.join(sorted(unknown))}; there are {', '.join(todo)}")
+        config = image_config(args)
+        chosen = any((args.config, args.image, args.image_source))
+        config['sheets'] = {**(config.get('sheets') or {}), **({'desi': False} if args.no_desi else {})}
+        jobs = []
+        for name, frames in todo.items():
+            if args.target and name not in args.target:
+                continue
+            own = config if chosen else {**config, 'identify': last_run(args.reduced_dir, frames[0])[1].get('identify') or {}}
+            jobs.append((args.reduced_dir, name, frames, own))
+        if args.processes > 1 and len(jobs) > 1:
+            with ProcessPoolExecutor(min(args.processes, len(jobs)), mp_context=get_context('spawn')) as pool:
+                done = list(pool.map(write_sheets, *zip(*jobs)))
+        else:
+            done = [write_sheets(*j) for j in jobs]
+    except (OSError, ValueError) as exc:
+        logger.error(f'Sheets failed: {exc}')
+        return EXIT_INVALID_INPUT
+    for (_, name, _, own), path in zip(jobs, done):
+        print(f'{name}: {path.resolve() if path else "no spectra"}')
+    if all((j[3].get('identify') or {}).get('image_source') in (None, 'none') for j in jobs):
+        print('No sky images: the reduction used none. Add --image-source legacy, or --image FILE.')
     return EXIT_SUCCESS
 
 
@@ -686,7 +734,8 @@ Examples:
     ))
 
     add_apply_arguments(subparsers.add_parser('apply', help='Apply the decisions saved from the review pages'))
-    add_stack_arguments(subparsers.add_parser('stack', help='Stack repeated exposures, search the stacks, write review pages'))
+    add_stack_arguments(subparsers.add_parser('stack', help='Experimental: stack repeated exposures, search the stacks, write review pages'))
+    add_sheets_arguments(subparsers.add_parser('sheets', help='One PDF per target: spectra, sky image, colours, DESI'))
     add_inventory_arguments(subparsers.add_parser('inventory', help='List nights and set-ups of raw data'))
 
     argv = sys.argv[1:] if argv is None else list(argv)
@@ -698,6 +747,11 @@ Examples:
         setup_logging()
         return cmd_stack(add_stack_arguments(argparse.ArgumentParser(
             prog='kosmos-reduce stack', description='Stack repeated exposures, search the stacks, write review pages')).parse_args(argv[1:]))
+    if argv and argv[0] == 'sheets':
+        sheet_args = add_sheets_arguments(argparse.ArgumentParser(
+            prog='kosmos-reduce sheets', description='One PDF per target: spectra, sky image, colours, DESI')).parse_args(argv[1:])
+        setup_logging(verbose=sheet_args.verbose, log_file=sheet_args.log_file)
+        return cmd_sheets(sheet_args)
     if argv and argv[0] == 'inventory':
         setup_logging()
         return cmd_inventory(add_inventory_arguments(argparse.ArgumentParser(

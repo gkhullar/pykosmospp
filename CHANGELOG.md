@@ -5,9 +5,22 @@ All notable changes to the pyKOSMOS Spectral Reduction Pipeline will be document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.6.0] - planned
+## [0.6.0] - 2026-12-31
 
-### Added (feature 006)
+First release since 0.2.1. 0.3.0, 0.4.0 and 0.5.0 below were not released separately.
+
+### Added (feature 008)
+- `kosmos-reduce sheets`: one PDF and table per target (`quality/object_sheets.py`), configuration section `sheets`
+- `quality/survey_data.py`: Legacy Surveys photometry, DESI EDR and DR1 spectra read by byte range, kept on disk
+- `quality/synthetic_colors.py`: colours of spectra without flux calibration
+- `light_check`: a placement is refused if the brightest spectrum has over 2 mag more light than the image; warning on review pages
+- Documentation: what comes from PypeIt; pyKOSMOS++ values beside those of pyKOSMOS
+
+### Fixed (feature 008)
+- With angle and direction from the header, the slit was searched only 80 columns around the middle; now up to 300 (`match_slit_from_header`)
+- A DR10 band with gaps is replaced by that band of DR9
+
+### Added (feature 006, experimental until 1.0)
 - `kosmos-reduce stack`: groups by strip of sky, shifts from common objects, image or header, stacks per sky, detector, position and A-B
 - Review page for stacks with labelled strips, significance per position, expected dark copies, marks of the single frames
 - `apply` on a stacks folder: extraction from every frame at its own column, `coadd(weights="constant")`
@@ -19,7 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   multiplied by the width of the object. Searches and candidate lists are unchanged, so earlier marks stay valid
 - Local sky level: clipped mean instead of median (skewed counts)
 
-## [0.5.0] - planned
+## [0.5.0] - not released separately
 
 ### Added (feature 005)
 - Set-ups red 2.10-ctr 1x1, blue 2.05-high 1x1 and 2x2; one name per slit position
@@ -33,7 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed (feature 005)
 - Flats far more saturated than the others of the night are left out
 
-## [0.4.0] - planned
+## [0.4.0] - not released separately
 
 Everything from 2026-12-30 on, starting with feature 004 and tests on many nights.
 

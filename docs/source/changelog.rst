@@ -4,22 +4,30 @@
 What Is New
 ===========
 
-Version 0.6.0 (in preparation)
-==============================
+Version 0.6.0 (December 2026)
+=============================
+
+Includes everything listed under 0.4.0 and 0.5.0, which were not released separately.
 
 **New**
 
-* ``kosmos-reduce stack``: repeated exposures are aligned, searched and reviewed together, and marked objects are extracted from every frame
+* ``kosmos-reduce sheets``: one PDF per target with a page per object: spectra, sky image with the slit, magnitudes, colours from image and
+  spectrum, and the public DESI spectrum (:ref:`object_sheets`)
+* A check whether a spectrum has more light than the image shows at its place, on the sheets and review pages
+* :ref:`What pyKOSMOS++ takes from PypeIt <from_pypeit>`, and the numbers of both codes side by side in the :ref:`comparison <comparison>`
+* Experimental: ``kosmos-reduce stack``: repeated exposures are aligned, searched and reviewed together, and marked objects are extracted from every frame
   into one spectrum (:ref:`stacking`)
 
 **Corrected**
 
+* The slit was placed on wrong objects if the telescope pointed more than 21 arcsec from the middle of the slit
+* Galaxies looked green where one survey image has a gap; that band is now taken from the previous data release
 * The flux of faint objects scattered more than their errors, because the sky under an object was interpolated from two single columns. It
   now uses up to 15 columns on each side
 * The sky level beside an object was a median, which lies slightly below the mean of the counts. Faint spectra were a little too bright
 
-Version 0.5.0 (in preparation)
-==============================
+Version 0.5.0 (not released separately)
+=======================================
 
 **New**
 
@@ -33,8 +41,8 @@ Version 0.5.0 (in preparation)
 * A flat far more saturated than the others of the night is left out
 * Red frames without an order-blocking filter are marked
 
-Version 0.4.0 (in preparation)
-==============================
+Version 0.4.0 (not released separately)
+=======================================
 
 **New**
 

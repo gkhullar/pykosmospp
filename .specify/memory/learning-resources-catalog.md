@@ -147,7 +147,7 @@ Before implementing each module, verify:
 
 ## Upstream Reference Pipelines (added 2026-12-29, constitution v1.2.0 §II)
 
-**Last upstream check**: 2026-12-31 (006 research §0: PypeIt 2D and 1D coaddition; 005 research §0: arcs per lamp, binning, flexure; 004 and 007 research §0: PypeIt 3.0.1, pyKOSMOS 0.3.8.1, specreduce 1.9.0; closest to 007: `SlitMaskPar.extract_missing_objs`) — next check due before the next feature's `/speckit.plan`.
+**Last upstream check**: 2026-12-31 (008 research §0: survey catalogues, DESI public spectra, PypeIt and pyKOSMOS output plots; 006 research §0: PypeIt 2D and 1D coaddition; 005 research §0: arcs per lamp, binning, flexure; 004 and 007 research §0: PypeIt 3.0.1, pyKOSMOS 0.3.8.1, specreduce 1.9.0; closest to 007: `SlitMaskPar.extract_missing_objs`) — next check due before the next feature's `/speckit.plan`.
 
 ### PypeIt 3.0.x (reference vocabulary and order of operations; KOSMOS not supported)
 - Release notes: https://pypeit.readthedocs.io/en/stable/whatsnew.html (read 2.0.0 → 3.0.1)
@@ -155,6 +155,11 @@ Before implementing each module, verify:
 - A−B: https://pypeit.readthedocs.io/en/stable/A-B_differencing.html — `comb_id`/`bkg_id`; negative traces modelled, extracted only with `return_negative`
 - Parameters: https://pypeit.readthedocs.io/en/stable/pypeit_par.html — FindObjPar, SkySubPar, ExtractionPar (defaults copied into 002 research §0)
 - Use for: 002 object finding, sky model, trace crutches; future extraction work in 001
+
+### Public survey data (used by 008)
+- DESI access: https://data.desi.lbl.gov/doc/access/ — public coadds by HTTP; one spectrum is read by byte range. Licence CC BY 4.0
+- DESI subset script: https://github.com/desihub/desida/blob/main/bin/desi_get_dr_subset — whole tiles or healpix; too large for a few objects
+- Legacy Surveys viewer: https://www.legacysurvey.org/viewer — cutouts, Tractor catalogue (`cat.fits`) and DESI target list (`cat.json`) by position
 
 ### pyKOSMOS 0.3.8.1 / specreduce 1.4.1 (installed in the `sed` conda env)
 - `pykosmos.trace(img, nbins=20, guess, window, Saxis, Waxis)` → transposes KOSMOS frames (`Waxis=0, Saxis=1`) and calls `specreduce.tracing.FitTrace(bins, peak_method='gaussian', trace_model=Spline1D())`

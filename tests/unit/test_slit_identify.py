@@ -163,3 +163,48 @@ def test_cli_subcommands_are_dispatched(monkeypatch, tmp_path):
 
 def test_identify_reports_missing_products(tmp_path):
     assert cli.main(["identify", str(tmp_path), "--frame", "nothing", "--ra", "1", "--dec", "1"]) == cli.EXIT_INVALID_INPUT
+
+
+def test_pointing_far_from_the_middle_of_the_slit():
+    """008 SC-001: a field pointed 35 arcsec along the slit is placed where its light is, not at the best wrong place nearby."""
+    im = star_field(1)
+    prof, start = observe(im, 75.0, 1.0, 0.259, 1, start=-(1008 - 465) * 0.259 + 35)
+    cols = np.arange(465, 1465)
+    truth = si.SlitSolution(75.0, 1.0, 0.259, 1, start, 465, 1, 0)
+    near = si.match_slit(prof, cols, im, PIX, slit_pa=75.0)
+    assert np.hypot(*(np.array(near.offsets(965)) - truth.offsets(965))) > 20          # the old search
+    sol = si.match_slit_from_header(prof, cols, im, PIX, 75.0)
+    assert sol.secure and np.hypot(*(np.array(sol.offsets(965)) - truth.offsets(965))) < 1.0
+
+
+def test_near_place_is_kept_and_its_rival_named():
+    im = star_field(1)
+    prof, start = observe(im, 75.0, 1.0, 0.259, 1, start=-(1008 - 465) * 0.259)
+    cols = np.arange(465, 1465)
+    near, both = si.match_slit(prof, cols, im, PIX, slit_pa=75.0), si.match_slit_from_header(prof, cols, im, PIX, 75.0)
+    assert both.correlation == near.correlation and both.s_ref == near.s_ref
+    assert both.runner_up >= near.runner_up
+
+
+def spectrum(mag, snr, exptime=900.0, binning=1):
+    """Flat spectrum of an object of this r magnitude, as the red grism would record it."""
+    from astropy.table import Table
+    w = np.linspace(5000, 9000, 4000 // binning)
+    rate = 10 ** (-0.4 * (mag - si.LIGHT_BANDS["red"][3])) * binning
+    return Table(dict(wavelength=w, flux=np.full(w.size, rate * exptime)), meta=dict(EXPTIME=exptime, MEDSNR=snr, BINY=binning))
+
+
+@pytest.mark.parametrize("binning", [1, 2])
+def test_light_excess_is_zero_for_the_right_object(binning):
+    assert si.light_excess(spectrum(19.0, 20, binning=binning), dict(r=19.0), "red 2.0-low 1x1") == pytest.approx(0, abs=0.01)
+
+
+def test_light_check_refuses_a_bright_spectrum_on_a_faint_object():
+    from astropy.table import Table
+    tables = [spectrum(18.0, 30), spectrum(22.0, 1.0)]
+    assert si.light_check(tables, Table(dict(r=[18.3, 22.0])), "red")[0]
+    assert si.light_check(tables, Table(dict(r=[19.9, 22.0])), "red")[0]             # bright galaxy beside the slit centre
+    assert not si.light_check(tables, Table(dict(r=[23.0, 22.0])), "red")[0]
+    assert not si.light_check(tables, Table(dict(r=[np.nan, 22.0])), "red")[0]       # nothing in the image
+    good, excess = si.light_check(tables, Table(dict(r=[18.3, 27.0])), "red")        # a weak bump without sky light
+    assert good and excess[1] == pytest.approx(5.0, abs=0.01)

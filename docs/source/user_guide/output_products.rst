@@ -22,6 +22,9 @@ Output Products
     │   ├── science.0001_review.html           open in a browser
     │   ├── science.0001_candidates.ecsv       list shown on the page
     │   └── science.0001_decisions.csv         your decisions
+    ├── sheets/                                from "sheets"
+    │   ├── <target>.pdf                       one page per object
+    │   └── <target>.ecsv                      the numbers on the pages
     ├── diagnostic_plots/
     │   ├── science.0001_spectra.png
     │   ├── science.0001_2d.png

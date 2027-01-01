@@ -54,3 +54,15 @@ Plots (v0.2)
 .. automodule:: pykosmospp.quality.plots
    :members:
    :show-inheritance:
+
+Object sheets
+=============
+
+.. automodule:: pykosmospp.quality.object_sheets
+   :members:
+
+.. automodule:: pykosmospp.quality.survey_data
+   :members:
+
+.. automodule:: pykosmospp.quality.synthetic_colors
+   :members:

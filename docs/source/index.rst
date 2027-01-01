@@ -64,6 +64,7 @@ Azalee Bostroem and Erin Howard, and uses its arc line lists, extinction curves 
    algorithms/optimal_extraction
    algorithms/wavelength_fitting
    algorithms/slit_identification
+   algorithms/object_sheets
    algorithms/stacking
 
 .. toctree::

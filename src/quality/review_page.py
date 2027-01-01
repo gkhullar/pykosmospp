@@ -325,7 +325,8 @@ def _stack_note(head, notes) -> str:
     source = dict(trace="common objects", image="slit on the image", header="header only", first="reference", observer="you")
     lines = "".join(f'<tr><td><a href="../../review/{html.escape(f)}_review.html">{html.escape(f)}</a></td><td>{where[f]}</td><td>{float(s):+.1f}</td>'
                     f'<td>{html.escape(source.get(q, q))}</td><td>{100 * float(w):.0f}%</td></tr>' for f, s, q, w in zip(*columns))
-    return (f'<p><b>This is a stack of {head["STACKN"]} frames</b>, {head["EXPTIME"] / 60:.0f} minutes in total. Each frame has its own page, linked below.</p>'
+    return ('<p class="check">Stacks are experimental until version 1.0: check them against the pages of the single frames.</p>'
+            f'<p><b>This is a stack of {head["STACKN"]} frames</b>, {head["EXPTIME"] / 60:.0f} minutes in total. Each frame has its own page, linked below.</p>'
             f'<table><tr><th>Frame</th><th>Telescope position</th><th>Shift (columns)</th><th>Shift from</th><th>Weight</th></tr>{lines}</table>'
             + "".join(f'<p class="flag">{html.escape(n)}.</p>' for n in notes)
             + '<p>A wrong shift or group? Edit <code>groups.csv</code> in the stacks folder and run <code>kosmos-reduce stack</code> with <code>--groups</code>.</p>')
@@ -355,6 +356,16 @@ def _check_stars(rows, objects, field, solution, settings: dict, table: Table, p
     for key in ("star_distance", "star_pixels", "flags", "not_checked"):
         table[key] = [by_column[float(c)][key] for c in table["column"]]
     table.write(path, overwrite=True)
+
+
+def _light_fits(reduced_dir, frame, solution, field, head) -> bool:
+    """Light check (008) on the spectra that exist already; True if there are none."""
+    from .slit_identify import identify_objects, light_check
+    tables = [Table.read(f) for f in sorted((Path(reduced_dir) / "spectra_1d").glob(f"{frame}_x*.fits"))]
+    if not tables:
+        return True
+    objects = identify_objects(solution, [t.meta["TRCX"] for t in tables], field.cube, field.pixscale, field.bands, zeropoints=field.zeropoints)
+    return light_check(tables, objects, str(head.get("SETUP", "red")))[0]
 
 
 def review_frame(reduced_dir, frame: str, config: Optional[Dict] = None, blind: Optional[bool] = None) -> Path:
@@ -400,6 +411,9 @@ def review_frame(reduced_dir, frame: str, config: Optional[Dict] = None, blind: 
             if not solution.secure:
                 note += (" <b>The position along the slit is only the best guess: the circles may be shifted along or across it.</b>"
                          if solution.from_header else " <b>The match is ambiguous: do not trust the sky images below.</b>")
+            if not _light_fits(reduced_dir, frame, solution, field, head):
+                note += (" <b>The brightest spectrum has far more light than the image shows at its place. The sky images below are "
+                         "wrong: do not use them.</b>")
             if not field.has_sky:
                 note += " The image has no WCS, so there are no sky positions."
     except (OSError, ValueError) as exc:

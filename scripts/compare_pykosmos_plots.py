@@ -40,7 +40,7 @@ def control(data, out):
     fig, axes = plt.subplots(1, len(data), figsize=(8 * len(data), 6.4), sharey=True, squeeze=False)
     for ax, r in zip(axes[0], data):
         c, rows = r["result"], np.arange(len(r["result"]["brightest"])) * 16
-        ax.plot(rows, c["brightest"], color="k", lw=2.5, ls="--", label="Brightest object")
+        ax.plot(rows, c["brightest"], color="k", lw=2.5, ls="--", label="pyKOSMOS++, frame as observed")
         ax.plot(rows, c["traces"]["observed"], color=ORANGE, lw=3.5, label="pyKOSMOS, frame as observed")
         ax.plot(rows, c["traces"]["erased"], color=BLUE, lw=2.5, label="pyKOSMOS, all objects erased")
         ax.plot(rows, c["traces"]["sky_only"], color=AQUA, lw=2.5, label="pyKOSMOS, sky model alone")
@@ -74,15 +74,16 @@ def block(data, out):
     a.legend(loc="lower center", fontsize=18)
     for r, color, marker in zip(data, (BLUE, AQUA), "os"):
         f = r["result"]["brighter"]
-        d.loglog([float(k) for k in f], list(f.values()), color=color, marker=marker, ms=9, lw=2.5, label=r["frame"])
+        d.loglog([float(k) for k in f], list(f.values()), color=color, marker=marker, ms=9, lw=2.5, label="pyKOSMOS, " + r["frame"])
+        d.plot(1, f["100"], marker=marker, ms=15, mfc="none", mec="k", mew=2.5, ls="none", label="pyKOSMOS++, " + r["frame"])      # see the page
     d.axhline(LIMIT, color=GRAY, ls="--", lw=2)
     d.text(110, LIMIT * 1.15, r"2 px", ha="right", color="#555555", fontsize=18)
     d.set_xlim(0.8, 130)
-    d.set_ylim(0.05, 300)
+    d.set_ylim(0.0003, 300)
     d.set_xticks([1, 3, 10, 30, 100], ["1", "3", "10", "30", "100"])
     d.set_xlabel(r"Brightest object multiplied by")
     d.set_ylabel(r"Trace error (px rms)")
-    d.legend(loc="lower left", fontsize=18)
+    d.legend(loc="lower right", fontsize=16)
     fig.savefig(out / "one_block.png", dpi=80, bbox_inches="tight")
     plt.close(fig)
 
@@ -104,7 +105,7 @@ def objects(data, out):
         ax.set_ylim(-half, half)
         ax.set_xlim(0, n)
     axes[-1].set_xlabel(r"Detector row (wavelength direction)")
-    fig.supylabel(r"Offset from the trace of this pipeline (px)", fontsize=20, x=0.06)
+    fig.supylabel(r"Offset from the pyKOSMOS++ trace (px)", fontsize=20, x=0.06)
     fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=2, fontsize=18, bbox_to_anchor=(0.5, 0.0))
     fig.savefig(out / "real_objects.png", dpi=75, bbox_inches="tight")
     plt.close(fig)
@@ -116,7 +117,7 @@ def tracing(data, out):
     n = sum(q["snr"] == snr[0] for q in t)
     count = lambda key: [sum(q["snr"] == s and q[key] is not None and q[key] < LIMIT for q in t) for s in snr]
     fig, ax = plt.subplots(figsize=(11, 6.5))
-    fractions(ax, snr, count("ours"), n, color=BLUE, label="This pipeline, no position given")
+    fractions(ax, snr, count("ours"), n, color=BLUE, label="pyKOSMOS++, no position given")
     fractions(ax, snr, count("sky_removed_8"), n, color=AQUA, label="pyKOSMOS, position given, our sky subtracted first")
     fractions(ax, snr, count("sky_in_8"), n, color=ORANGE, label="pyKOSMOS, position given")
     ax.set_xscale("log")
@@ -160,7 +161,7 @@ def extraction(data, out):
     e = [q for r in data for q in r["result"]]
     snr = sorted({q["snr"] for q in e})
     med = lambda k, m: [float(np.median([q[k][m] for q in e if q["snr"] == s])) for s in snr]
-    names = (("ours", BLUE, "This pipeline"), ("wide_sky", AQUA, "pyKOSMOS, wide sky windows"),
+    names = (("ours", BLUE, "pyKOSMOS++"), ("wide_sky", AQUA, "pyKOSMOS, wide sky windows"),
              ("default", ORANGE, "pyKOSMOS, default settings"))
     fig, axes = plt.subplots(1, 3, figsize=(20, 6), gridspec_kw=dict(wspace=0.28))
     x = np.arange(len(snr))
@@ -177,7 +178,7 @@ def extraction(data, out):
         ax.set_xticks([], minor=True)
         ax.set_xlim(-0.55, len(snr) - 0.45)
         ax.set_xlabel(r"S/N$_{\rm opt}$ of the injected source")
-        ax.set_ylabel(r"Real scatter / quoted error" if m == "error_ratio" else r"S/N per pixel, relative to ours")
+        ax.set_ylabel(r"Real scatter / quoted error" if m == "error_ratio" else r"S/N per pixel, relative to pyKOSMOS++")
         ax.set_ylim(0, 1.15 * max(p.get_height() for p in ax.patches))
     fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=3, bbox_to_anchor=(0.5, -0.15))
     fig.savefig(out / "extraction.png", dpi=75, bbox_inches="tight")

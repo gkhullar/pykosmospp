@@ -4,6 +4,11 @@
 Repeated Exposures
 ===================
 
+.. warning::
+
+   Experimental until version 1.0. On real nights, stacks have shown wrong sky images and tracks that do not follow an object. Use the single
+   frames (:ref:`object_sheets`) for science.
+
 A source too faint for one exposure can be found, judged and extracted on the stack of several.
 
 .. code-block:: bash

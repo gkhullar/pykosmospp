@@ -86,6 +86,7 @@ stack
 =====
 
 Stack repeated exposures of the same strip of sky, search the stacks, and write their review pages to ``reduced/stacks/``. See :ref:`stacking`.
+**Experimental** until version 1.0.
 
 .. code-block:: bash
 
@@ -94,6 +95,19 @@ Stack repeated exposures of the same strip of sky, search the stacks, and write 
     kosmos-reduce apply reduced/stacks/ --decisions ~/Downloads --processes 3
 
 ``--processes`` sets how many frames are reduced at the same time (default 2, about 2 GB of memory each).
+
+sheets
+======
+
+Write one PDF per target, with a page per object: spectra of all frames, sky image with the slit, magnitudes, colours, and the DESI spectrum if
+there is one. See :ref:`object_sheets`.
+
+.. code-block:: bash
+
+    kosmos-reduce sheets reduced/
+    kosmos-reduce sheets reduced/ --target J1234+5678 --no-desi --processes 4
+
+The image options of ``identify`` also work here. By default the settings of the reduction are used.
 
 inventory
 =========

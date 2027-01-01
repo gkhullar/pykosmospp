@@ -6,8 +6,8 @@
 
 | | Count |
 |---|---|
-| Tests | 354 |
-| Passed | 354 |
+| Tests | 382 |
+| Passed | 382 |
 | Failed or errors | **0** |
 | **Skipped** | **0** (constitution VII; enforced by `tests/conftest.py`) |
 
@@ -33,7 +33,19 @@ the repository.
 | 002 injection harness and `load_real_frame` | Still use gain 1.4 / read noise 3.7 (`src/conventions.py`); synthetic tests are self-consistent, real-frame injection S/N is not until updated. |
 | Few bias frames | The noise of the master bias is not in the errors. They are 5% too small with 3 bias frames and 1% with 10 (synthetic night, 001/T203). |
 
-## Feature 006 — open items and caveats
+## Feature 008 — open items and caveats
+
+| Item | Status |
+|---|---|
+| Uncertain placements | Faint fields can match several places; the page says so. Colour and DESI help to decide, by eye only |
+| Colours below S/N 5 per pixel | Scatter 0.2-0.5 mag, in the quoted errors. The constant of the centre slit rests on two objects |
+| Weak bumps at the amplifier joint | Extracted in most blue frames near column 1016; flagged, not removed |
+| Redshift of a DESI spectrum | Rounded to 0.001, as the viewer gives it |
+
+## Feature 006 — experimental until 1.0
+
+Observer, 2026-12-31: on real nights the stack pages show wrong sky images, no detections, and tracks that do not follow objects. One cause is
+found and fixed (slit placement, 008). The rest is work for 1.0.
 
 | Item | Status |
 |---|---|

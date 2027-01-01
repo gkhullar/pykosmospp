@@ -129,21 +129,27 @@ def _write_rows(path, rows, meta) -> None:
     table.write(path, overwrite=True)
 
 
-def load_frames(reduced_dir) -> List[Frame]:
-    """All frames of a reduction, in time order."""
+def complete_header(reduced_dir, name: str, head):
+    """Add ``SETUP`` and ``SLITPA`` from the raw frame to the header of a frame reduced before v0.5."""
     from ..io.inventory import read_header, setup_name, setup_of
     from ..io.organize import last_run
     from ..quality.slit_identify import header_slit_pa
+    if "SLITPA" not in head or "SETUP" not in head:
+        raw = read_header(next((last_run(reduced_dir, name)[0] / "science").glob(f"{name}.fit*")))
+        head["SETUP"], angle = setup_name(setup_of(raw)), header_slit_pa(raw)
+        if angle is None:
+            raise ValueError(f"{name}: the header holds no slit angle (OBJANGLE)")
+        head["SLITPA"] = angle
+    return head
+
+
+def load_frames(reduced_dir) -> List[Frame]:
+    """All frames of a reduction, in time order."""
     reduced_dir, out = Path(reduced_dir), []
     for path in sorted((reduced_dir / "reduced_2d").glob("*_skysub.fits")):
         name = path.name[:-len("_skysub.fits")]
         head, table_path = fits.getheader(path), reduced_dir / "review" / f"{name}_candidates.ecsv"
-        if "SLITPA" not in head or "SETUP" not in head:              # reduced before v0.5: ask the raw frame
-            raw = read_header(next((last_run(reduced_dir, name)[0] / "science").glob(f"{name}.fit*")))
-            head["SETUP"], angle = setup_name(setup_of(raw)), header_slit_pa(raw)
-            if angle is None:
-                raise ValueError(f"{name}: the header holds no slit angle (OBJANGLE)")
-            head["SLITPA"] = angle
+        head = complete_header(reduced_dir, name, head)
         rows, slit = [], None
         if table_path.exists():
             rows, meta = _read_rows(table_path, fits.getheader(path, "SKYSUB")["NAXIS2"])

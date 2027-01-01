@@ -57,7 +57,7 @@ Method
 5. **Identification.** Each trace column is converted to RA and Dec, and magnitudes are measured there.
 
 The position angle in the FITS header is **not** used, so it is an independent check. Only if this match is not secure
-(faint fields) is the search repeated with angle and direction fixed by the header: detector columns increase towards
+(faint fields) is the search repeated with angle and direction fixed by the header (up to 75 arcsec along the slit): detector columns increase towards
 position angle ``OBJANGLE`` + 90 degrees.
 
 Is the match right?

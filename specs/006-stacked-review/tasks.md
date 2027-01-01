@@ -23,6 +23,7 @@
 - [x] T010 `scripts/stack_recovery.py` (SC-001, SC-002, SC-003)
 - [x] T011 Real groups: offset across the slit recognised (SC-004); pages for the observer
 - [x] T012 report.md, user guide, CHANGELOG, KNOWN_ISSUES
-- [ ] T013 [USER] Mark one stack without help (SC-005)
+- [ ] T013 [USER] Mark one stack without help (SC-005). **Looked at 2026-12-31, not accepted**: wrong sky images, no detections, tracks make no sense. Moved to v1.0
+- [ ] T016 v1.0: redo the real stacks after the placement fix (008/T004); compare each with its single frames; find why the tracks fail
 - [ ] T014 Added sources on a held-out group and on a blue group
 - [ ] T015 Errors of faint spectra: add the scatter along the columns that is measured beside the object (report §2)

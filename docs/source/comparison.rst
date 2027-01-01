@@ -1,11 +1,12 @@
 .. _comparison:
 
-========================
-Comparison with pyKOSMOS
-========================
+===================================
+Comparison with pyKOSMOS and PypeIt
+===================================
 
 pyKOSMOS++ is built on `pyKOSMOS <https://github.com/jradavenport/pykosmos>`_, which was made for bright targets and works well
-on them. This page shows where faint targets need more, and where they do not.
+on them. This page shows where faint targets need more, and where they do not. Its structure and many of its methods come from
+PypeIt: see :ref:`from_pypeit`.
 
 .. list-table::
    :header-rows: 1
@@ -13,7 +14,7 @@ on them. This page shows where faint targets need more, and where they do not.
 
    * - Question
      - pyKOSMOS 0.3.8.1
-     - This pipeline
+     - pyKOSMOS++
    * - Bright source: is the trace right?
      - Yes
      - Yes
@@ -49,12 +50,12 @@ Without a position, what does pyKOSMOS follow?
 
 ``pykosmos.trace(image)`` returns a smooth trace even if no position is given. On these frames it is 92–96 pixels (rms)
 away from the brightest object. To see what it follows, we ran it three times: on the frame, on the frame with **every known object
-erased**, and on the **sky model alone**, which contains no object.
+erased**, and on the **sky model alone**, which contains no object. pyKOSMOS++ gets the same frame, also without a position.
 
 .. figure:: _static/comparison/no_position.png
-   :alt: pyKOSMOS traces of the observed frame, the frame without objects, and the sky model, all with the same bumps
+   :alt: pyKOSMOS++ trace on the brightest object; pyKOSMOS traces of the observed frame, the frame without objects, and the sky model, all with the same bumps
 
-   The same bumps appear without any object. The trace of the observed frame correlates with that of the sky model at
+   Dashed: pyKOSMOS++, on the brightest object. The same bumps appear in pyKOSMOS without any object. The trace of the observed frame correlates with that of the sky model at
    r = 0.90 and 0.95, and with that of the erased frame at r = 0.82 and 0.89.
 
 The reason is in the method. ``trace`` splits the frame into 20 blocks of rows, adds up each block, and fits **one Gaussian plus a
@@ -66,7 +67,38 @@ the object, so the best single Gaussian describes the sky.
 
    *Left*: one block. The fitted Gaussian is wider than 13,000 pixels in every block; the slit has 1234. Its centre (dotted) is
    the centre of the sky light, not of an object. *Right*: the brightest object made artificially brighter. At 30 times its real
-   brightness, pyKOSMOS follows it to 0.2 pixels.
+   brightness, pyKOSMOS follows it to 0.2 pixels. Black: pyKOSMOS++ at the real brightness.
+
+.. list-table:: Trace error of the brightest object (pixels rms, no position given)
+   :header-rows: 1
+
+   * - Brightness multiplied by
+     - 1
+     - 3
+     - 10
+     - 30
+     - 100
+   * - pyKOSMOS, frame 1
+     - 96
+     - 76
+     - 9.9
+     - 0.09
+     - 0.09
+   * - pyKOSMOS, frame 2
+     - 92
+     - 81
+     - 30
+     - 0.19
+     - 0.20
+   * - **pyKOSMOS++, frame 1 / frame 2**
+     - **0.09 / 0.20**
+     - not run
+     - not run
+     - not run
+     - not run
+
+pyKOSMOS errors are distances to the pyKOSMOS++ trace of the real frame. At 100 times the brightness both codes must agree with the true
+trace, and they agree with each other to 0.09 and 0.20 pixels. That is the error given for pyKOSMOS++.
 
 So "follows the sky" means: **it fits the uneven illumination of the slit by the sky.** The objects do pull on the fit, which is why
 the curves are not identical. For a star tens of times brighter than this galaxy the method works, with no position needed.
@@ -110,7 +142,7 @@ Artificial sources, whose true trace is known, give the statistics:
      - 41%
      - 82%
      - 165%
-   * - This pipeline, no position given
+   * - pyKOSMOS++, no position given
      - 39
      - 44
      - 47
@@ -138,7 +170,7 @@ instead of fitting each source freely.
 Finding faint sources
 =====================
 
-pyKOSMOS traces what you point at; it does not test whether something is there. This pipeline lists candidates, and
+pyKOSMOS traces what you point at; it does not test whether something is there. pyKOSMOS++ lists candidates, and
 :ref:`you decide <review>` which are real.
 
 .. figure:: _static/comparison/detection.png
@@ -160,6 +192,60 @@ Both codes were given the true trace.
 
    Median of 24 sources per point. *Wide sky windows*: ``apwidth=8, skysep=16, skywidth=14``.
 
+.. list-table:: The same results in numbers (medians)
+   :header-rows: 1
+
+   * - S/N\ :sub:`opt` of the source
+     - 60
+     - 125
+     - 250
+     - 500
+   * - S/N per pixel between sky lines: pyKOSMOS++
+     - 0.77
+     - 1.52
+     - 2.96
+     - 5.85
+   * - pyKOSMOS, wide sky windows
+     - 0.97
+     - 1.49
+     - 2.76
+     - 5.43
+   * - pyKOSMOS, default settings
+     - 0.68
+     - 0.96
+     - 1.62
+     - 3.14
+   * - S/N per pixel on sky lines: pyKOSMOS++
+     - 0.34
+     - 0.67
+     - 1.31
+     - 2.57
+   * - pyKOSMOS, wide sky windows
+     - 0.59
+     - 0.90
+     - 1.57
+     - 2.98
+   * - pyKOSMOS, default settings
+     - 0.54
+     - 0.75
+     - 1.22
+     - 2.20
+   * - Real scatter / quoted error: pyKOSMOS++
+     - 1.42
+     - 1.41
+     - 1.37
+     - 1.31
+   * - pyKOSMOS, wide sky windows
+     - 5.48
+     - 5.03
+     - 4.02
+     - 2.99
+   * - pyKOSMOS, default settings
+     - 7.02
+     - 6.81
+     - 6.03
+     - 4.71
+
 * **Depth is not improved.** With wide sky windows, pyKOSMOS is within 10% of our S/N between sky lines, and better at the
   faintest point. On sky lines it is 1.2 to 1.7 times better, because sky measured beside the object removes line residuals that our global sky
   model leaves. This is an open issue here.
@@ -180,6 +266,50 @@ Limits of this comparison
 * Two exposures of one field in one night. The thresholds of the joint search were chosen on the same frames.
 * The artificial sources are smooth and curve like real traces of this field, which suits our method.
 * We wrote both the pipeline and the test. The script is public, so please check it.
+* Measured at version 0.3. Since 0.6 the sky under objects is estimated differently for extraction; the extraction numbers were not repeated.
+
+.. _from_pypeit:
+
+What comes from PypeIt
+======================
+
+`PypeIt <https://pypeit.readthedocs.io/en/stable/>`_ does not support KOSMOS, so no PypeIt code runs here and there is **no numerical
+comparison** with it. Its documentation (3.0.1) was the model for the steps, the names of the settings and many choices. Before each feature
+we check its latest release.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 39 39
+
+   * - Step
+     - Taken from PypeIt
+     - Changed for KOSMOS and faint targets
+   * - Order of finding objects
+     - Sky, find, mask the objects, sky again, find again
+     - Repeated until the list is stable (at most 3 rounds)
+   * - Detection
+     - S/N of the collapsed slit, smoothed, above ``snr_thresh``; available as ``detection_mode: pypeit``
+     - Default ``bank``: filters of several widths and drifts, threshold 5 instead of 10; a second, joint search for faint neighbours
+   * - Tracing
+     - Legendre fit with ``trace_npoly``, ``trace_maxdev``, ``trace_maxshift``; a reference trace for faint objects (``use_std_trace``)
+     - The reference is the brightest object of the same frame; no standard star is needed
+   * - Sky model
+     - B-spline in wavelength over the whole slit (``bspline_spacing``), fitted to the tilted lines without rectifying the frame
+     - Finer knots (0.3 instead of 0.6), illumination of each column
+   * - Optimal extraction
+     - Horne weights with a measured profile
+     - Close neighbours are fitted together
+   * - User choices
+     - Positions by hand (``manual``, same syntax), then run again
+     - Marks on a page with the sky image, then ``kosmos-reduce apply``
+   * - Known positions
+     - Slit-mask objects that were not detected are extracted at their expected place
+     - Expected places come from an image; such objects are listed first, extracted when marked
+   * - Repeated exposures
+     - Shifts, weights and 2D stacks as a separate step; constant weights at low S/N for 1D
+     - Objects are found on the stack, but extracted from each frame (experimental)
+
+Not taken over: flexure from sky-line templates, telluric correction, flux calibration with standard stars.
 
 Reproduce it
 ============

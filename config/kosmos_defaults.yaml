@@ -229,6 +229,12 @@ coadd2d:
   max_disagreement: 1.0    # arcsec between measured and header shift above which the observer is told
 
 # ----------------------------------------------------------------------------
+# One PDF per target: kosmos-reduce sheets (008)
+# ----------------------------------------------------------------------------
+sheets:
+  desi: true               # public DESI spectra of the same objects; only with identify.image_source: legacy
+
+# ----------------------------------------------------------------------------
 # AB Subtraction (Nod-Dither Pairs)
 # ----------------------------------------------------------------------------
 ab_subtraction:

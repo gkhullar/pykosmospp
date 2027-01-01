@@ -51,7 +51,8 @@ This project extends the original pyKOSMOS with AI-assisted development, spec-dr
 - **Candidate review**: a second search lists faint sources against the detector's column structure; you decide on a web page which are real
 - **Slit identification**: matches the slit to a Legacy Surveys download, your own image, or a directory of images
 - **Close neighbours**: joint extraction
-- **Repeated exposures**: `kosmos-reduce stack` aligns, searches and reviews them together, then extracts one spectrum
+- **One PDF per target**: `kosmos-reduce sheets` shows each object with its spectra, sky image and slit, magnitudes, colours and its public DESI spectrum
+- **Repeated exposures** (experimental until 1.0): `kosmos-reduce stack` aligns, searches and reviews them together
 
 Not included: flux calibration. Four set-ups are supported: red 2.0-low and 2.10-ctr, blue 2.05-high unbinned and 2×2. See [What Is New](https://pykosmospp.readthedocs.io/en/latest/changelog.html).
 
@@ -407,14 +408,16 @@ copies or substantial portions of the Software.
 
 ## Roadmap
 
-### Version 0.3.0 (in development)
+### Version 0.6.0
 - [x] Pipeline rebuilt: raw frames to 1D spectra on real data
 - [x] Faint-object finding tested by source injection
 - [x] Slit identification on survey images or your own
 - [x] Joint search for faint sources, with human review
+- [x] Blue grism, centre slit, 2×2 binning
+- [x] One PDF per target with sky image, colours and DESI spectra
 
 ### Planned
-- [x] Repeated and dithered exposures: `kosmos-reduce stack`
+- [ ] Version 1.0: repeated and dithered exposures (`kosmos-reduce stack` is experimental)
 - [ ] Other dispersers and slit positions
 - [ ] Flux calibration using standard stars
 - [ ] Multi-object slit support

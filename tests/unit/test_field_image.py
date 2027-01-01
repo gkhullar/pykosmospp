@@ -144,3 +144,18 @@ def test_slit_is_matched_when_nothing_was_extracted(night, tmp_path):
     field = load_field_image({"image_source": "file", "image_path": str(root / "cube.fits")}, HEADER, tmp_path)
     solution = si.match_frame(tmp_path, "science.0001", field)
     assert solution.secure and abs(solution.pa - PA) < 1
+
+
+def test_gaps_of_one_survey_layer_are_filled_from_the_other(monkeypatch, tmp_path):
+    """008: a strip without z data made galaxies green."""
+    full = np.arange(3 * 20 * 20, dtype="f4").reshape(3, 20, 20) + 1
+    gap = full.copy()
+    gap[2, 5:8] = 0
+    fits.writeto(tmp_path / "new.fits", gap, fits.Header(dict(BANDS="grz")))
+    fits.writeto(tmp_path / "old.fits", 2 * full, fits.Header(dict(BANDS="grz")))
+    asked = []
+    monkeypatch.setattr(si, "fetch_legacy_cutout", lambda ra, dec, cache, layer: asked.append(layer) or tmp_path / ("old.fits" if layer == "ls-dr9" else "new.fits"))
+    out = load_field_image({"image_source": "legacy"}, HEADER, tmp_path).cube
+    assert asked == ["ls-dr10", "ls-dr9"]
+    # the whole band is replaced: the survey image is also wrong for several pixels beside a gap
+    assert np.array_equal(out[2], 2 * full[2]) and np.array_equal(out[:2], full[:2])

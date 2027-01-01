@@ -16,7 +16,7 @@ import logging
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Optional, Sequence, Tuple
 
@@ -31,6 +31,9 @@ from .field_image import LEGACY_SOFTENING, FieldImage, load_images, load_legacy
 logger = logging.getLogger(__name__)
 DEFAULT_DRIFT = 17.0         # px end to end, as joint.default_drift
 CENTRE_COLUMN, CENTRE_RANGE = 1008.0, 80.0     # detector px; where the pointing falls along the slit: 939-1055 in seven frames with a secure match
+FAR_RANGE, FAR_GAIN = 300.0, 0.08              # one frame was pointed 135 px further out (008); such a place must match better by FAR_GAIN
+LIGHT_BANDS = dict(red=("r", 5800.0, 7100.0, 18.5), blue=("g", 4300.0, 5400.0, 17.7))    # band, window (A), magnitude of 1 e-/s per row (008 research)
+LIGHT_EXCESS, LIGHT_SNR = 2.0, 3.0             # mag; objects seen right exceed the value of their grism by at most 1.6
 HEADER_MAX_OFFSET = 15.0     # arcsec across the slit; up to 8 in those frames, about 12 in a hand-guided one
 
 CUTOUT_URL = ("https://www.legacysurvey.org/viewer/fits-cutout?ra={ra:.6f}&dec={dec:.6f}"
@@ -168,7 +171,8 @@ def _search(profile, image, pixscale, pas, offsets, scales, softening, direction
 def match_slit(profile: np.ndarray, columns: np.ndarray, image: np.ndarray, pixscale: float, *,
                ra0: float = np.nan, dec0: float = np.nan, scale: Optional[float] = None,
                max_offset: float = 20.0, n_refine: int = 5,
-               softening: float = LEGACY_SOFTENING, slit_pa: Optional[float] = None, bin_x: int = 1) -> SlitSolution:
+               softening: float = LEGACY_SOFTENING, slit_pa: Optional[float] = None, bin_x: int = 1,
+               centre_range: float = CENTRE_RANGE) -> SlitSolution:
     """Find the slit placement on ``image`` (north up, east left) that reproduces ``profile``.
 
     All position angles are searched in 2 degree steps, both directions, and perpendicular
@@ -176,7 +180,8 @@ def match_slit(profile: np.ndarray, columns: np.ndarray, image: np.ndarray, pixs
     angle, offset and scale, and the best of them is returned with the correlation of the next.
 
     With ``slit_pa`` (``header_slit_pa``) angle and direction are kept, and the image centre must be the pointing: only the
-    position across and along the slit is searched, near the middle of the slit. ``scale`` is in arcsec per column of the frame.
+    position across and along the slit is searched, within ``centre_range`` detector columns of the middle of the slit. ``scale`` is in
+    arcsec per column of the frame.
     """
     scale = KOSMOS_PLATE_SCALE * bin_x if scale is None else scale
     o = gaussian_filter1d(np.asarray(profile, float), 1.5 / bin_x)
@@ -185,7 +190,7 @@ def match_slit(profile: np.ndarray, columns: np.ndarray, image: np.ndarray, pixs
     pas, turn, known = np.arange(0, 180, 2.0), np.arange(-2, 2.1, 0.5), {}
     if slit_pa is not None:
         direction, max_offset = (1 if slit_pa % 360 < 180 else -1), HEADER_MAX_OFFSET
-        ends = sorted(direction * (columns[0] - (CENTRE_COLUMN - d) / bin_x) * scale for d in (-CENTRE_RANGE, CENTRE_RANGE))
+        ends = sorted(direction * (columns[0] - (CENTRE_COLUMN - d) / bin_x) * scale for d in (-centre_range, centre_range))
         pas, turn, known = np.array([slit_pa % 180]), np.array([0.0]), dict(directions=(direction,), start_range=ends)
     coarse = _search(o, image, pixscale, pas, np.arange(-max_offset, max_offset + 0.1, 1.0), [scale], softening, **known)
     if coarse.size == 0:
@@ -213,6 +218,47 @@ def match_slit(profile: np.ndarray, columns: np.ndarray, image: np.ndarray, pixs
     if not 0 <= b[1] < 180:  # same slit, described from the other end
         sol.direction, sol.offset, sol.s_ref = -sol.direction, -sol.offset, -sol.s_ref
     return sol
+
+
+def match_slit_from_header(profile, columns, image, pixscale, slit_pa: float, **known) -> SlitSolution:
+    """``match_slit`` with the header angle: near the middle of the slit first, then up to ``FAR_RANGE`` columns away (008).
+
+    The far place counts only if it matches better by ``FAR_GAIN``; otherwise it is the rival of the near one.
+    """
+    near, far = (match_slit(profile, columns, image, pixscale, slit_pa=slit_pa, centre_range=r, **known) for r in (CENTRE_RANGE, FAR_RANGE))
+    if far.correlation > near.correlation + FAR_GAIN:
+        return far
+    middle = float(np.mean(columns))
+    apart = np.hypot(*(np.array(far.offsets(middle)) - near.offsets(middle)))
+    return replace(near, runner_up=max(near.runner_up, far.correlation if apart > 6 else far.runner_up))
+
+
+def light_excess(table, magnitudes, setup: str) -> float:
+    """Magnitudes by which a spectrum is brighter than the image allows at its place; NaN if that cannot be said (008 FR-002).
+
+    Slit losses and clouds only make a spectrum fainter, so a large positive value means a wrong place, or light that is not from the sky.
+    """
+    band, lo, hi, zero = LIGHT_BANDS["blue" if str(setup).startswith("blue") else "red"]
+    if band not in magnitudes or not table.meta.get("EXPTIME"):
+        return np.nan
+    w, flux = np.asarray(table["wavelength"], float), np.ma.filled(np.ma.asarray(table["flux"], float), np.nan)
+    use = (w > lo) & (w < hi) & np.isfinite(flux)
+    rate = np.median(flux[use]) / table.meta["EXPTIME"] * _rows_unbinned(table.meta) if use.any() else np.nan
+    if not rate > 0:
+        return np.nan
+    mag = float(magnitudes[band])                          # no light at all in the image: fainter than it can show
+    return (mag if np.isfinite(mag) else 25.0) + 2.5 * np.log10(rate) - zero
+
+
+def _rows_unbinned(meta) -> float:
+    return 1.0 / float(meta.get("BINY", 1) or 1)
+
+
+def light_check(tables, objects, setup: str) -> Tuple[bool, list]:
+    """(placement is possible, excess per spectrum). Only the brightest spectrum decides: bumps without sky light are always weak."""
+    excess = [light_excess(t, {b: o[b] for b in objects.colnames if len(b) == 1}, setup) for t, o in zip(tables, objects)]
+    strong = [(float(t.meta["MEDSNR"]), x) for t, x in zip(tables, excess) if t.meta["MEDSNR"] >= LIGHT_SNR and np.isfinite(x)]
+    return not (strong and max(strong)[1] > LIGHT_EXCESS), excess
 
 
 def identify_objects(solution: SlitSolution, columns: Sequence[float], cube: np.ndarray, pixscale: float,
@@ -303,16 +349,16 @@ def plot_slit_identification(solution: SlitSolution, objects: Table, cube: np.nd
     plt.close(fig)
 
 
-def match_frame(reduced_dir, frame: str, field: FieldImage) -> SlitSolution:
+def match_frame(reduced_dir, frame: str, field: FieldImage, slit_pa: Optional[float] = None) -> SlitSolution:
     """Place the slit of a reduced frame on ``field``, following the most significant trace.
 
-    If the light alone does not give a secure placement, angle and direction come from the header (SLITPA).
+    If the light alone does not give a secure placement, angle and direction come from the header (SLITPA), or from ``slit_pa``.
     """
     reduced_dir = Path(reduced_dir)
     tables = [Table.read(f) for f in sorted((reduced_dir / "spectra_1d").glob(f"{frame}_x*.fits"))]
     with fits.open(reduced_dir / "reduced_2d" / f"{frame}_skysub.fits") as h:
         skysub, mask, sky = (h[k].data.astype(float) for k in ("SKYSUB", "MASK", "SKY"))
-        slit_pa, binning = h[0].header.get("SLITPA"), frame_binning(h[0].header)
+        slit_pa, binning = h[0].header.get("SLITPA", slit_pa), frame_binning(h[0].header)
     track = None
     if tables:
         best = max(tables, key=lambda t: t.meta["TRCZ"])
@@ -335,8 +381,8 @@ def place_slit(skysub, mask, sky, track, field: FieldImage, slit_pa: Optional[fl
     solution = match_slit(prof, cols, field.match_plane, field.pixscale, ra0=field.ra0, dec0=field.dec0,
                           softening=field.softening, bin_x=bx)
     if not solution.secure and slit_pa is not None and field.has_sky:
-        solution = match_slit(prof, cols, field.match_plane, field.pixscale, ra0=field.ra0, dec0=field.dec0,
-                              softening=field.softening, slit_pa=float(slit_pa), bin_x=bx)
+        solution = match_slit_from_header(prof, cols, field.match_plane, field.pixscale, float(slit_pa), ra0=field.ra0, dec0=field.dec0,
+                                          softening=field.softening, bin_x=bx)
     if not solution.secure:
         logger.warning(f"{frame}: Slit match is ambiguous: correlation {solution.correlation:.2f}, "
                        f"next placement {solution.runner_up:.2f}")
